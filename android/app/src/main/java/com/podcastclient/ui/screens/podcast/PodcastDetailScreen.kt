@@ -1,0 +1,239 @@
+package com.podcastclient.ui.screens.podcast
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import com.podcastclient.domain.model.Episode
+import com.podcastclient.media.PlaybackController
+import com.podcastclient.ui.components.EpisodeListItem
+import com.podcastclient.ui.components.MiniPlayer
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PodcastDetailScreen(
+    podcastId: Int,
+    onBackClick: () -> Unit,
+    onEpisodeClick: (Int) -> Unit,
+    onMiniPlayerClick: () -> Unit,
+    viewModel: PodcastDetailViewModel = hiltViewModel(),
+    playbackController: PlaybackController
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val playbackState by playbackController.playbackState.collectAsState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    var showMenu by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Unsubscribe") },
+            text = { Text("Are you sure you want to unsubscribe from this podcast?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        viewModel.unsubscribe { onBackClick() }
+                    }
+                ) {
+                    Text("Unsubscribe")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = uiState.podcast?.title ?: "Podcast",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        IconButton(onClick = { viewModel.refresh() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Unsubscribe") },
+                                onClick = {
+                                    showMenu = false
+                                    showDeleteDialog = true
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Delete, contentDescription = null)
+                                }
+                            )
+                        }
+                    }
+                },
+                scrollBehavior = scrollBehavior
+            )
+        },
+        bottomBar = {
+            if (playbackState.currentEpisode != null) {
+                MiniPlayer(
+                    playbackState = playbackState,
+                    onPlayPauseClick = { playbackController.togglePlayPause() },
+                    onClick = onMiniPlayerClick
+                )
+            }
+        }
+    ) { paddingValues ->
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = if (playbackState.currentEpisode != null) 80.dp else 16.dp)
+            ) {
+                // Podcast Header
+                item {
+                    PodcastHeader(
+                        imageUrl = uiState.podcast?.imageUrl,
+                        author = uiState.podcast?.author,
+                        description = uiState.podcast?.description
+                    )
+                }
+
+                // Episodes Header
+                item {
+                    Text(
+                        text = "Episodes (${uiState.episodes.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+
+                // Episodes List
+                items(uiState.episodes) { episode ->
+                    EpisodeListItem(
+                        episode = episode,
+                        isPlaying = playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying,
+                        onPlayClick = {
+                            if (playbackState.currentEpisode?.id == episode.id) {
+                                playbackController.togglePlayPause()
+                            } else {
+                                playbackController.playEpisode(
+                                    episode.copy(
+                                        podcastTitle = uiState.podcast?.title,
+                                        podcastImageUrl = uiState.podcast?.imageUrl
+                                    ),
+                                    ((episode.currentTime ?: 0.0) * 1000).toLong()
+                                )
+                            }
+                        },
+                        onItemClick = {
+                            onEpisodeClick(episode.id)
+                        },
+                        onAddToListenLater = { viewModel.addToListenLater(episode.id) },
+                        onShowDescription = {
+                            onEpisodeClick(episode.id)
+                        },
+                        onResetProgress = { viewModel.resetProgress(episode.id) }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodcastHeader(
+    imageUrl: String?,
+    author: String?,
+    description: String?
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top
+        ) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(120.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop
+            )
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column {
+                author?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                description?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}

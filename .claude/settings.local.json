@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wc:*)",
+      "Bash(npm run build:*)",
+      "Bash(ls:*)",
+      "Bash(./gradlew assembleRelease:*)",
+      "Bash(./gradlew assembleDebug:*)",
+      "Bash(npm install)"
+    ]
+  }
+}

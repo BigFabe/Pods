@@ -1,0 +1,75 @@
+package com.podcastclient.ui.screens.listenLater
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.podcastclient.domain.model.Episode
+import com.podcastclient.domain.repository.PodcastRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class ListenLaterUiState(
+    val episodes: List<Episode> = emptyList(),
+    val isLoading: Boolean = true,
+    val error: String? = null
+)
+
+@HiltViewModel
+class ListenLaterViewModel @Inject constructor(
+    private val podcastRepository: PodcastRepository,
+    private val progressRepository: com.podcastclient.domain.repository.ProgressRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ListenLaterUiState())
+    val uiState: StateFlow<ListenLaterUiState> = _uiState.asStateFlow()
+
+    init {
+        loadEpisodes()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            try {
+                progressRepository.syncUnsyncedProgress()
+                // Use efficient delta sync on pull-to-refresh
+                podcastRepository.syncFromServer(forceFullSync = false)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    private fun loadEpisodes() {
+        viewModelScope.launch {
+            podcastRepository.getListenLater(50)
+                .catch { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
+                .collect { episodes ->
+                    _uiState.update { it.copy(episodes = episodes, isLoading = false) }
+                }
+        }
+    }
+
+    fun removeFromListenLater(episodeId: Int) {
+        viewModelScope.launch {
+            try {
+                podcastRepository.removeFromListenLater(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun resetProgress(episodeId: Int) {
+        viewModelScope.launch {
+            try {
+                progressRepository.resetProgress(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+}

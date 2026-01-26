@@ -1,0 +1,174 @@
+package com.podcastclient.ui.screens.listenLater
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.podcastclient.domain.model.Episode
+import com.podcastclient.media.PlaybackController
+import com.podcastclient.ui.components.EpisodeListItem
+import com.podcastclient.ui.components.MiniPlayer
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListenLaterScreen(
+    onBackClick: () -> Unit,
+    onEpisodeClick: (Int) -> Unit,
+    onMiniPlayerClick: () -> Unit,
+    viewModel: ListenLaterViewModel = hiltViewModel(),
+    playbackController: PlaybackController
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val playbackState by playbackController.playbackState.collectAsState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = { Text("Listen Later") },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                scrollBehavior = scrollBehavior
+            )
+        },
+        bottomBar = {
+            if (playbackState.currentEpisode != null) {
+                MiniPlayer(
+                    playbackState = playbackState,
+                    onPlayPauseClick = { playbackController.togglePlayPause() },
+                    onClick = onMiniPlayerClick
+                )
+            }
+        }
+    ) { paddingValues ->
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            if (uiState.episodes.isEmpty() && !uiState.isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "No episodes saved",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Add episodes to listen later",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        bottom = if (playbackState.currentEpisode != null) 80.dp else 16.dp
+                    )
+                ) {
+                    items(uiState.episodes, key = { it.id }) { episode ->
+                        SwipeableEpisodeItem(
+                            episode = episode,
+                            isPlaying = playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying,
+                            onPlayClick = {
+                                if (playbackState.currentEpisode?.id == episode.id) {
+                                    playbackController.togglePlayPause()
+                                } else {
+                                    playbackController.playEpisode(
+                                        episode,
+                                        (episode.currentTime?.times(1000))?.toLong() ?: 0L
+                                    )
+                                }
+                            },
+                            onRemove = { viewModel.removeFromListenLater(episode.id) },
+                            onShowDescription = {
+                                onEpisodeClick(episode.id)
+                            },
+                            onResetProgress = { viewModel.resetProgress(episode.id) }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwipeableEpisodeItem(
+    episode: Episode,
+    isPlaying: Boolean,
+    onPlayClick: () -> Unit,
+    onRemove: () -> Unit,
+    onShowDescription: () -> Unit,
+    onResetProgress: () -> Unit
+) {
+    var showRemoveDialog by remember { mutableStateOf(false) }
+
+    if (showRemoveDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemoveDialog = false },
+            title = { Text("Remove from Listen Later") },
+            text = { Text("Remove \"${episode.title}\" from your listen later list?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveDialog = false
+                        onRemove()
+                    }
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            EpisodeListItem(
+                episode = episode,
+                isPlaying = isPlaying,
+                onPlayClick = onPlayClick,
+                onItemClick = { onShowDescription() },
+                onShowDescription = onShowDescription,
+                onResetProgress = onResetProgress
+            )
+        }
+        IconButton(onClick = { showRemoveDialog = true }) {
+            Icon(
+                imageVector = Icons.Default.Delete,
+                contentDescription = "Remove",
+                tint = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
