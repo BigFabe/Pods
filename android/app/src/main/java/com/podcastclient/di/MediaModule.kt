@@ -5,6 +5,7 @@ import com.podcastclient.data.repository.ProgressSyncService
 import com.podcastclient.domain.repository.PodcastRepository
 import com.podcastclient.domain.repository.ProgressRepository
 import com.podcastclient.media.PlaybackController
+import com.podcastclient.util.AppLogger
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,8 +23,9 @@ object MediaModule {
         @ApplicationContext context: Context,
         progressRepository: ProgressRepository,
         progressSyncService: ProgressSyncService,
-        podcastRepository: PodcastRepository
+        podcastRepository: PodcastRepository,
+        logger: AppLogger
     ): PlaybackController {
-        return PlaybackController(context, progressRepository, progressSyncService, podcastRepository)
+        return PlaybackController(context, progressRepository, progressSyncService, podcastRepository, logger)
     }
 }

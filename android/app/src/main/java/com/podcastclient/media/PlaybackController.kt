@@ -13,6 +13,7 @@ import com.podcastclient.data.repository.ProgressSyncService
 import com.podcastclient.domain.model.Episode
 import com.podcastclient.domain.repository.PodcastRepository
 import com.podcastclient.domain.repository.ProgressRepository
+import com.podcastclient.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +41,12 @@ class PlaybackController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val progressRepository: ProgressRepository,
     private val progressSyncService: ProgressSyncService,
-    private val podcastRepository: PodcastRepository
+    private val podcastRepository: PodcastRepository,
+    private val logger: AppLogger
 ) {
+    private companion object {
+        const val TAG = "PlaybackController"
+    }
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
 
@@ -85,7 +90,7 @@ class PlaybackController @Inject constructor(
             val localProgress = try {
                 progressRepository.getProgress(episode.id)
             } catch (e: Exception) {
-                android.util.Log.e("PlaybackController", "Error getting local progress", e)
+                logger.e(TAG, "Error getting local progress", e)
                 null
             }
             val localPositionMs = ((localProgress?.currentTime ?: 0.0) * 1000).toLong()
@@ -94,14 +99,14 @@ class PlaybackController @Inject constructor(
             val serverProgress = try {
                 progressRepository.fetchProgressFromServer(episode.id)
             } catch (e: Exception) {
-                android.util.Log.e("PlaybackController", "Error fetching server progress", e)
+                logger.e(TAG, "Error fetching server progress", e)
                 null
             }
             val serverPositionMs = ((serverProgress?.currentTime ?: 0.0) * 1000).toLong()
 
             // Use the maximum of all three positions (UI, local, server)
             val actualStartPosition = maxOf(startPositionMs, localPositionMs, serverPositionMs)
-            android.util.Log.d("PlaybackController", "Playing episode ${episode.id}: UI=$startPositionMs, local=$localPositionMs, server=$serverPositionMs, actual=$actualStartPosition")
+            logger.d(TAG, "Playing episode ${episode.id}: UI=$startPositionMs, local=$localPositionMs, server=$serverPositionMs, actual=$actualStartPosition")
 
             val mediaMetadata = MediaMetadata.Builder()
                 .setTitle(episode.title)
@@ -194,10 +199,10 @@ class PlaybackController @Inject constructor(
                         val episode = podcastRepository.getEpisode(episodeId)
                         if (episode != null) {
                             _currentEpisode.value = episode
-                            android.util.Log.d("PlaybackController", "Episode loaded from media item: ${episode.title}")
+                            logger.d(TAG, "Episode loaded from media item: ${episode.title}")
                         }
                     } catch (e: Exception) {
-                        android.util.Log.e("PlaybackController", "Error loading episode $episodeId", e)
+                        logger.e(TAG, "Error loading episode $episodeId", e)
                     }
                 }
             }
