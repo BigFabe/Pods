@@ -1,0 +1,38 @@
+package com.podcastclient.data.repository
+
+import android.content.Context
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.podcastclient.domain.repository.PodcastRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import com.podcastclient.util.AppLogger
+
+@HiltWorker
+class EpisodeSyncWorker @AssistedInject constructor(
+    @Assisted private val context: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val podcastRepository: PodcastRepository,
+    private val logger: AppLogger
+) : CoroutineWorker(context, workerParams) {
+
+    companion object {
+        const val TAG = "EpisodeSyncWorker"
+        const val WORK_NAME = "episodeSync"
+    }
+
+    override suspend fun doWork(): Result {
+        return try {
+            logger.i(TAG, "Starting episode sync in background")
+            
+            podcastRepository.syncFromServer(forceFullSync = false)
+            
+            logger.i(TAG, "Episode sync completed successfully")
+            Result.success()
+        } catch (e: Exception) {
+            logger.e(TAG, "Episode sync failed", e)
+            Result.retry()
+        }
+    }
+}

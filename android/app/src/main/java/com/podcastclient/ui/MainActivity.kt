@@ -17,6 +17,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.compose.rememberNavController
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.podcastclient.data.repository.EpisodeSyncWorker
 import com.podcastclient.data.repository.ProgressSyncService
 import com.podcastclient.data.repository.SettingsRepository
 import com.podcastclient.media.PlaybackController
@@ -24,6 +30,7 @@ import com.podcastclient.ui.navigation.NavGraph
 import com.podcastclient.ui.navigation.Screen
 import com.podcastclient.ui.theme.PodcastClientTheme
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -49,6 +56,8 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermission()
 
         playbackController.initialize()
+
+        scheduleEpisodeSync()
 
         // Start/stop progress sync based on lifecycle
         lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -86,9 +95,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        playbackController.release()
+    private fun scheduleEpisodeSync() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val syncRequest = PeriodicWorkRequestBuilder<EpisodeSyncWorker>(
+            30, TimeUnit.MINUTES
+        )
+            .setConstraints(constraints)
+            .build()
+
+        WorkManager.getInstance(applicationContext)
+            .enqueueUniquePeriodicWork(
+                EpisodeSyncWorker.WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                syncRequest
+            )
     }
 
     private fun requestNotificationPermission() {
