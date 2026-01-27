@@ -83,4 +83,8 @@ class SettingsViewModel @Inject constructor(
     fun clearLogs() {
         appLogger.clear()
     }
+
+    fun getLogsAsString(): String {
+        return logs.value.joinToString("\n") { it.toString() }
+    }
 }

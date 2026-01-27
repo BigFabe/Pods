@@ -20,7 +20,7 @@ data class LogEntry(
     val message: String,
     val throwable: Throwable? = null
 ) {
-    private val dateFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
 
     val formattedTime: String
         get() = dateFormat.format(Date(timestamp))

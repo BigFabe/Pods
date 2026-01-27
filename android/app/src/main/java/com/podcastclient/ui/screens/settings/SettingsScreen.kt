@@ -284,31 +284,62 @@ fun SettingsScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp),
+                        .height(400.dp), // Increased height for better visibility
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = MaterialTheme.shapes.small
                 ) {
-                    if (logs.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No logs yet",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            state = logListState,
+                    Column {
+                        // Log Window Controls
+                        Row(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp),
-                            reverseLayout = true
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.End
                         ) {
-                            items(logs.reversed()) { entry ->
-                                LogEntryItem(entry)
+                            val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            
+                            TextButton(
+                                onClick = {
+                                    val logString = viewModel.getLogsAsString()
+                                    clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(logString))
+                                    // Optional: Show toast or feedback
+                                }
+                            ) {
+                                Text("Copy All")
+                            }
+                        }
+                        
+                        Divider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                        if (logs.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No logs yet",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                LazyColumn(
+                                    state = logListState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(8.dp),
+                                    reverseLayout = true
+                                ) {
+                                    items(logs.reversed()) { entry ->
+                                        LogEntryItem(entry)
+                                        Divider(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f),
+                                            thickness = 0.5.dp
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -329,51 +360,52 @@ private fun LogEntryItem(entry: LogEntry) {
         LogLevel.ERROR -> MaterialTheme.colorScheme.error
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 4.dp)
     ) {
-        Text(
-            text = entry.formattedTime,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = "${entry.levelChar}/${entry.tag}:",
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp
-            ),
-            color = color
-        )
-        Spacer(modifier = Modifier.width(4.dp))
+        // Metadata Line
+        Row(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "${entry.formattedTime} ${entry.levelChar}/${entry.tag}:",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp 
+                ),
+                color = color,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+        
+        // Message Body (Wraps automatically)
         Text(
             text = entry.message,
             style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp
+                fontSize = 12.sp
             ),
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            softWrap = true
         )
-    }
 
-    if (entry.throwable != null) {
-        Text(
-            text = entry.throwable.stackTraceToString(),
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp
-            ),
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier
-                .padding(start = 16.dp, top = 2.dp)
-                .horizontalScroll(rememberScrollState())
-        )
+        // Stack Trace (if present)
+        if (entry.throwable != null) {
+            Text(
+                text = entry.throwable.stackTraceToString(),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp
+                ),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .padding(start = 8.dp, top = 2.dp)
+                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.1f))
+                    .padding(4.dp),
+                    softWrap = true
+            )
+        }
     }
 }
