@@ -93,10 +93,14 @@ export default function SearchPage() {
                 {!query ? (
                     <div className="empty-state search-empty-state">
                         <h3>Suchbegriff eingeben</h3>
-                        <p className="empty-state-copy">
-                            Suche direkt nach Folgentiteln. Unterstützt Syntax wie bei Google, z. B. "exakte Phrase", OR,
-                            -ausschließen und 2020..2024.
-                        </p>
+                        <ul className="search-syntax-list empty-state-copy" aria-label="Suchsyntax Beispiele">
+                            <li><code>"exakte phrase"</code> für genaue Treffer</li>
+                            <li><code>wort1 OR wort2</code> für Alternativen</li>
+                            <li><code>-wort</code> zum Ausschließen</li>
+                            <li><code>2020..2024</code> für Zahlenbereiche</li>
+                            <li><code>sort:latest</code> für neueste Folgen zuerst</li>
+                            <li><code>sort:listend</code> für zuletzt gehörte zuerst</li>
+                        </ul>
                     </div>
                 ) : loading ? (
                     <div className="loading-container">

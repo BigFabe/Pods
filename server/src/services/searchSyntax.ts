@@ -19,6 +19,9 @@ export type SearchLiteral =
 export type SearchExpression =
     | SearchLiteral
     | {
+        type: 'matchAll';
+    }
+    | {
         type: 'and';
         children: SearchExpression[];
     }
@@ -31,15 +34,19 @@ export type SearchExpression =
         child: SearchExpression;
     };
 
+export type SearchSort = 'relevance' | 'latest' | 'listened';
+
 export type ParsedSearchQuery = {
     expression: SearchExpression;
     positiveLiterals: SearchLiteral[];
+    sortBy: SearchSort;
 };
 
 type SearchToken =
     | { type: 'term'; value: string }
     | { type: 'phrase'; value: string }
     | { type: 'range'; value: string; min: number; max: number }
+    | { type: 'sort'; value: SearchSort }
     | { type: 'or' }
     | { type: 'minus' }
     | { type: 'lparen' }
@@ -62,6 +69,20 @@ export type SearchLiteralMatch = {
 };
 
 const RANGE_PATTERN = /^(?<min>-?\d+(?:[.,]\d+)?)?\.\.(?<max>-?\d+(?:[.,]\d+)?)?$/;
+
+function parseSortToken(value: string): SearchSort | null {
+    const normalizedValue = value.trim().toLowerCase();
+
+    if (normalizedValue === 'sort:latest') {
+        return 'latest';
+    }
+
+    if (normalizedValue === 'sort:listened' || normalizedValue === 'sort:listend') {
+        return 'listened';
+    }
+
+    return null;
+}
 
 function parseRangeNumber(value: string): number {
     return Number.parseFloat(value.replace(',', '.'));
@@ -145,6 +166,12 @@ function tokenizeSearchQuery(query: string): SearchToken[] {
 
         if (rawToken === 'OR') {
             tokens.push({ type: 'or' });
+            continue;
+        }
+
+        const sortValue = parseSortToken(rawToken);
+        if (sortValue) {
+            tokens.push({ type: 'sort', value: sortValue });
             continue;
         }
 
@@ -236,6 +263,8 @@ export function collectPositiveLiterals(expression: SearchExpression | null, neg
     }
 
     switch (expression.type) {
+        case 'matchAll':
+            return [];
         case 'and':
         case 'or':
             return expression.children.flatMap((child) => collectPositiveLiterals(child, negated));
@@ -251,7 +280,9 @@ export function collectPositiveLiterals(expression: SearchExpression | null, neg
 }
 
 export function parseSearchQuery(query: string): ParsedSearchQuery {
-    const tokens = tokenizeSearchQuery(query);
+    const allTokens = tokenizeSearchQuery(query);
+    const sortBy = [...allTokens].reverse().find((token) => token.type === 'sort')?.value ?? 'relevance';
+    const tokens = allTokens.filter((token) => token.type !== 'sort');
     let cursor = 0;
 
     const parseExpression = (): SearchExpression | null => parseOrExpression();
@@ -363,22 +394,21 @@ export function parseSearchQuery(query: string): ParsedSearchQuery {
         return literal;
     };
 
-    const parsedExpression = parseExpression();
-    const fallbackLiteral = !parsedExpression ? createLiteralFromToken({ type: 'term', value: query }) : null;
-    const expression = parsedExpression ?? fallbackLiteral ?? {
-        type: 'term',
-        raw: query,
-        normalized: normalizeSearchText(query) || query.trim().toLowerCase(),
+    const expression = parseExpression() ?? {
+        type: 'matchAll',
     };
 
     return {
         expression,
         positiveLiterals: collectPositiveLiterals(expression),
+        sortBy,
     };
 }
 
 export function matchesSearchExpression(expression: SearchExpression, target: SearchableText): boolean {
     switch (expression.type) {
+        case 'matchAll':
+            return true;
         case 'and':
             return expression.children.every((child) => matchesSearchExpression(child, target));
         case 'or':

@@ -6,6 +6,7 @@ import {
     matchesSearchExpression,
     parseSearchQuery,
     type SearchLiteral,
+    type SearchSort,
     type SearchableText,
 } from './searchSyntax';
 import { logError, logInfo, logWarn } from './serverLogger';
@@ -17,6 +18,8 @@ type EpisodeSearchDocument = {
     podcastTitle: string;
     pubDate: string | null;
     pubDateTs: number;
+    listenedAt: string | null;
+    listenedAtTs: number;
     imageUrl: string | null;
 };
 
@@ -26,6 +29,7 @@ type EpisodeSearchRow = {
     podcastId: number;
     podcastTitle: string;
     pubDate: string | null;
+    listenedAt: string | null;
     imageUrl: string | null;
 };
 
@@ -81,12 +85,12 @@ function isIndexNotFoundError(error: unknown): boolean {
     return directCode === 'index_not_found' || causeCode === 'index_not_found' || responseStatus === 404;
 }
 
-function normalizePubDateTs(pubDate: string | null): number {
-    if (!pubDate) {
+function normalizeTimestamp(value: string | null): number {
+    if (!value) {
         return 0;
     }
 
-    const timestamp = Date.parse(pubDate);
+    const timestamp = Date.parse(value);
     return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
@@ -97,7 +101,9 @@ function toEpisodeSearchDocument(row: EpisodeSearchRow): EpisodeSearchDocument {
         podcastId: row.podcastId,
         podcastTitle: row.podcastTitle,
         pubDate: row.pubDate,
-        pubDateTs: normalizePubDateTs(row.pubDate),
+        pubDateTs: normalizeTimestamp(row.pubDate),
+        listenedAt: row.listenedAt,
+        listenedAtTs: normalizeTimestamp(row.listenedAt),
         imageUrl: row.imageUrl,
     };
 }
@@ -111,9 +117,11 @@ function getEpisodeSearchRows(whereClause?: string, params: unknown[] = []): Epi
             e.podcast_id AS podcastId,
             p.title AS podcastTitle,
             e.pub_date AS pubDate,
+            prog.last_updated AS listenedAt,
             COALESCE(e.image_url, p.image_url) AS imageUrl
          FROM episodes e
          JOIN podcasts p ON p.id = e.podcast_id
+         LEFT JOIN progress prog ON prog.episode_id = e.id
          ${where}`,
         params,
     ) as EpisodeSearchRow[];
@@ -227,6 +235,65 @@ function getEpisodeSearchScore(entry: EpisodeSearchCacheEntry, positiveLiterals:
         exactWordMatches,
         earliestPosition,
     };
+}
+
+function compareByRelevance(
+    left: { entry: EpisodeSearchCacheEntry; ranking: ReturnType<typeof getEpisodeSearchScore> },
+    right: { entry: EpisodeSearchCacheEntry; ranking: ReturnType<typeof getEpisodeSearchScore> },
+): number {
+    if (right.ranking.score !== left.ranking.score) {
+        return right.ranking.score - left.ranking.score;
+    }
+
+    if (right.ranking.matchedPositiveLiterals !== left.ranking.matchedPositiveLiterals) {
+        return right.ranking.matchedPositiveLiterals - left.ranking.matchedPositiveLiterals;
+    }
+
+    if (right.ranking.phraseMatches !== left.ranking.phraseMatches) {
+        return right.ranking.phraseMatches - left.ranking.phraseMatches;
+    }
+
+    if (right.ranking.exactWordMatches !== left.ranking.exactWordMatches) {
+        return right.ranking.exactWordMatches - left.ranking.exactWordMatches;
+    }
+
+    if (left.ranking.earliestPosition !== right.ranking.earliestPosition) {
+        return left.ranking.earliestPosition - right.ranking.earliestPosition;
+    }
+
+    if (right.entry.pubDateTs !== left.entry.pubDateTs) {
+        return right.entry.pubDateTs - left.entry.pubDateTs;
+    }
+
+    return right.entry.id - left.entry.id;
+}
+
+function compareRankedMatches(
+    sortBy: SearchSort,
+    left: { entry: EpisodeSearchCacheEntry; ranking: ReturnType<typeof getEpisodeSearchScore> },
+    right: { entry: EpisodeSearchCacheEntry; ranking: ReturnType<typeof getEpisodeSearchScore> },
+): number {
+    if (sortBy === 'latest') {
+        if (right.entry.pubDateTs !== left.entry.pubDateTs) {
+            return right.entry.pubDateTs - left.entry.pubDateTs;
+        }
+
+        return compareByRelevance(left, right);
+    }
+
+    if (sortBy === 'listened') {
+        if (right.entry.listenedAtTs !== left.entry.listenedAtTs) {
+            return right.entry.listenedAtTs - left.entry.listenedAtTs;
+        }
+
+        if (right.entry.pubDateTs !== left.entry.pubDateTs) {
+            return right.entry.pubDateTs - left.entry.pubDateTs;
+        }
+
+        return compareByRelevance(left, right);
+    }
+
+    return compareByRelevance(left, right);
 }
 
 async function waitForTask(taskUid: number) {
@@ -374,33 +441,7 @@ export async function searchEpisodes(query: string, limit: number, offset: numbe
             entry,
             ranking: getEpisodeSearchScore(entry, positiveLiterals),
         }))
-        .sort((left, right) => {
-            if (right.ranking.score !== left.ranking.score) {
-                return right.ranking.score - left.ranking.score;
-            }
-
-            if (right.ranking.matchedPositiveLiterals !== left.ranking.matchedPositiveLiterals) {
-                return right.ranking.matchedPositiveLiterals - left.ranking.matchedPositiveLiterals;
-            }
-
-            if (right.ranking.phraseMatches !== left.ranking.phraseMatches) {
-                return right.ranking.phraseMatches - left.ranking.phraseMatches;
-            }
-
-            if (right.ranking.exactWordMatches !== left.ranking.exactWordMatches) {
-                return right.ranking.exactWordMatches - left.ranking.exactWordMatches;
-            }
-
-            if (left.ranking.earliestPosition !== right.ranking.earliestPosition) {
-                return left.ranking.earliestPosition - right.ranking.earliestPosition;
-            }
-
-            if (right.entry.pubDateTs !== left.entry.pubDateTs) {
-                return right.entry.pubDateTs - left.entry.pubDateTs;
-            }
-
-            return right.entry.id - left.entry.id;
-        });
+        .sort((left, right) => compareRankedMatches(parsedQuery.sortBy, left, right));
 
     const totalHits = rankedMatches.length;
     const ids = rankedMatches
@@ -442,17 +483,28 @@ export async function searchEpisodes(query: string, limit: number, offset: numbe
 }
 
 export async function upsertEpisodesByPodcastId(podcastId: number) {
-    const index = await ensureEpisodeSearchIndex();
     const documents = getEpisodeSearchRows('e.podcast_id = ?', [podcastId]).map(toEpisodeSearchDocument);
     if (documents.length === 0) {
         return 0;
     }
 
-    const task = await index.addDocuments(documents, {
-        primaryKey: 'id',
-    });
-    await waitForTask(task.taskUid);
     replaceEpisodeSearchCacheEntriesForPodcastId(podcastId, documents);
+
+    try {
+        const index = await ensureEpisodeSearchIndex();
+        const task = await index.addDocuments(documents, {
+            primaryKey: 'id',
+        });
+        await waitForTask(task.taskUid);
+    } catch (error) {
+        logWarn('episode_search_index_sync_skipped', {
+            operation: 'upsert',
+            podcastId,
+            documents: documents.length,
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
+
     return documents.length;
 }
 
@@ -462,39 +514,58 @@ export async function deleteEpisodesByIds(ids: number[]) {
         return 0;
     }
 
-    const index = await ensureEpisodeSearchIndex();
-    const task = await index.deleteDocuments(uniqueIds);
-    await waitForTask(task.taskUid);
     removeEpisodeSearchCacheEntries(uniqueIds);
+
+    try {
+        const index = await ensureEpisodeSearchIndex();
+        const task = await index.deleteDocuments(uniqueIds);
+        await waitForTask(task.taskUid);
+    } catch (error) {
+        logWarn('episode_search_index_sync_skipped', {
+            operation: 'delete',
+            ids: uniqueIds,
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
+
     return uniqueIds.length;
 }
 
 export async function reindexAllEpisodes() {
-    const index = await ensureEpisodeSearchIndex();
     const rows = getEpisodeSearchRows();
     const documents = rows.map(toEpisodeSearchDocument);
     const databaseIds = new Set(documents.map((document) => document.id));
 
-    if (documents.length === 0) {
-        const clearTask = await index.deleteAllDocuments();
-        await waitForTask(clearTask.taskUid);
-        setEpisodeSearchCacheEntries([]);
-        return 0;
-    }
-
-    const addTask = await index.addDocuments(documents, {
-        primaryKey: 'id',
-    });
-    await waitForTask(addTask.taskUid);
-
-    const indexedIds = await getIndexedEpisodeIds(index);
-    const staleIds = indexedIds.filter((id) => !databaseIds.has(id));
-    if (staleIds.length > 0) {
-        const deleteTask = await index.deleteDocuments(staleIds);
-        await waitForTask(deleteTask.taskUid);
-    }
-
     setEpisodeSearchCacheEntries(documents);
+
+    try {
+        const index = await ensureEpisodeSearchIndex();
+
+        if (documents.length === 0) {
+            const clearTask = await index.deleteAllDocuments();
+            await waitForTask(clearTask.taskUid);
+            return 0;
+        }
+
+        const addTask = await index.addDocuments(documents, {
+            primaryKey: 'id',
+        });
+        await waitForTask(addTask.taskUid);
+
+        const indexedIds = await getIndexedEpisodeIds(index);
+        const staleIds = indexedIds.filter((id) => !databaseIds.has(id));
+        if (staleIds.length > 0) {
+            const deleteTask = await index.deleteDocuments(staleIds);
+            await waitForTask(deleteTask.taskUid);
+        }
+    } catch (error) {
+        logWarn('episode_search_index_sync_skipped', {
+            operation: 'reindex',
+            documents: documents.length,
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
+
     return documents.length;
 }
 
