@@ -1,0 +1,167 @@
+.listening-heatmap-section {
+    gap: 0.75rem;
+}
+
+.listening-heatmap-header {
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.listening-heatmap-card {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.9rem;
+    background: var(--color-bg-card);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.listening-heatmap-loading,
+.listening-heatmap-empty {
+    min-height: 180px;
+    display: grid;
+    place-items: center;
+    text-align: center;
+}
+
+.listening-heatmap-empty p {
+    max-width: 48ch;
+    color: var(--color-text-secondary);
+}
+
+.listening-heatmap-board {
+    display: grid;
+    gap: 0.45rem;
+    overflow: visible;
+}
+
+.listening-heatmap-months {
+    display: grid;
+    grid-template-columns: 1.4rem minmax(0, 1fr);
+    gap: 0.3rem;
+}
+
+.listening-heatmap-month-row {
+    display: grid;
+    grid-template-columns: repeat(53, minmax(0, 1fr));
+    gap: 0.12rem;
+}
+
+.listening-heatmap-month-label {
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: 0.62rem;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: initial;
+    align-self: end;
+}
+
+.listening-heatmap-grid-shell {
+    display: grid;
+    grid-template-columns: 1.4rem minmax(0, 1fr);
+    gap: 0.3rem;
+    align-items: start;
+}
+
+.listening-heatmap-weekdays {
+    display: grid;
+    grid-template-rows: repeat(7, minmax(0, 1fr));
+    gap: 0.12rem;
+    color: var(--color-text-muted);
+    font-size: 0.62rem;
+    line-height: 1;
+}
+
+.listening-heatmap-grid {
+    display: grid;
+    grid-template-columns: repeat(53, minmax(0, 1fr));
+    gap: 0.12rem;
+    width: 100%;
+}
+
+.listening-heatmap-week {
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    gap: 0.12rem;
+    min-width: 0;
+}
+
+.listening-heatmap-cell {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    position: relative;
+    border-radius: 0.22rem;
+    background: var(--color-bg-tertiary);
+    border: 1px solid rgba(127, 127, 127, 0.1);
+    cursor: pointer;
+}
+
+.listening-heatmap-cell[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 0.45rem);
+    transform: translateX(-50%);
+    padding: 0.35rem 0.55rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-text-primary);
+    color: var(--color-bg-secondary);
+    font-size: 0.72rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: var(--shadow-lg);
+    z-index: 3;
+    pointer-events: none;
+}
+
+.listening-heatmap-cell[data-tooltip]:hover::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 0.12rem);
+    transform: translateX(-50%);
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 5px solid var(--color-text-primary);
+    z-index: 3;
+    pointer-events: none;
+}
+
+.listening-heatmap-cell.is-empty {
+    background: transparent;
+    border-color: transparent;
+}
+
+.listening-heatmap-cell.level-0 {
+    background: var(--color-bg-tertiary);
+}
+
+.listening-heatmap-cell.level-1 {
+    background: color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-secondary));
+}
+
+.listening-heatmap-cell.level-2 {
+    background: color-mix(in srgb, var(--color-accent) 35%, var(--color-bg-secondary));
+}
+
+.listening-heatmap-cell.level-3 {
+    background: color-mix(in srgb, var(--color-accent) 58%, var(--color-bg-secondary));
+}
+
+.listening-heatmap-cell.level-4 {
+    background: color-mix(in srgb, var(--color-accent) 82%, #000000 8%);
+}
+
+@media (max-width: 640px) {
+    .listening-heatmap-header {
+        flex-direction: column;
+    }
+
+    .listening-heatmap-card {
+        padding: 0.75rem;
+    }
+}

@@ -41,7 +41,7 @@ export function initDatabase() {
       description TEXT,
       image_url TEXT,
       author TEXT,
-      last_updated DATETIME DEFAULT CURRENT_TIMESTAMP
+      last_updated DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )
   `);
 
@@ -54,32 +54,44 @@ export function initDatabase() {
       description TEXT,
       audio_url TEXT NOT NULL,
       image_url TEXT,
+      chapters_json TEXT,
       duration INTEGER,
       pub_date DATETIME,
+      created_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')),
       FOREIGN KEY (podcast_id) REFERENCES podcasts(id),
       UNIQUE(podcast_id, guid)
     )
   `);
 
-  // Add image_url column to existing episodes table if it doesn't exist
+  // Add columns to existing episodes table if they don't exist (migrations)
   try {
     dbRun(`ALTER TABLE episodes ADD COLUMN image_url TEXT`);
-  } catch (e) {
-    // Column already exists, ignore
-  }
-
-  // Add timestamp columns for delta sync
-  try {
-    dbRun(`ALTER TABLE episodes ADD COLUMN created_at DATETIME DEFAULT CURRENT_TIMESTAMP`);
-  } catch (e) {
-    // Column already exists, ignore
-  }
+  } catch (e) { }
 
   try {
-    dbRun(`ALTER TABLE episodes ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`);
-  } catch (e) {
-    // Column already exists, ignore
-  }
+    dbRun(`ALTER TABLE episodes ADD COLUMN chapters_json TEXT`);
+  } catch (e) { }
+
+  try {
+    dbRun(`ALTER TABLE episodes ADD COLUMN created_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
+  } catch (e) { }
+
+  try {
+    dbRun(`ALTER TABLE episodes ADD COLUMN updated_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
+  } catch (e) { }
+
+  try {
+    dbRun(`ALTER TABLE progress ADD COLUMN last_client_updated_at DATETIME`);
+  } catch (e) { }
+
+  try {
+    dbRun(`ALTER TABLE progress ADD COLUMN source_device_id TEXT`);
+  } catch (e) { }
+
+  try {
+    dbRun(`ALTER TABLE progress ADD COLUMN source_session_id TEXT`);
+  } catch (e) { }
 
   dbRun(`
     CREATE TABLE IF NOT EXISTS progress (
@@ -88,7 +100,10 @@ export function initDatabase() {
       current_time REAL DEFAULT 0,
       duration REAL,
       completed BOOLEAN DEFAULT 0,
-      last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
+      last_updated DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      last_client_updated_at DATETIME,
+      source_device_id TEXT,
+      source_session_id TEXT,
       FOREIGN KEY (episode_id) REFERENCES episodes(id)
     )
   `);
@@ -97,8 +112,67 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS listen_later (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       episode_id INTEGER NOT NULL UNIQUE,
-      added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      added_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')),
       FOREIGN KEY (episode_id) REFERENCES episodes(id)
+    )
+  `);
+
+  dbRun(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    )
+  `);
+
+  dbRun(`
+    CREATE TABLE IF NOT EXISTS deleted_podcasts (
+      podcast_id INTEGER PRIMARY KEY,
+      deleted_at DATETIME NOT NULL
+    )
+  `);
+
+  dbRun(`
+    CREATE TABLE IF NOT EXISTS deleted_episodes (
+      episode_id INTEGER PRIMARY KEY,
+      podcast_id INTEGER NOT NULL,
+      deleted_at DATETIME NOT NULL
+    )
+  `);
+
+  dbRun(`
+    CREATE TABLE IF NOT EXISTS deleted_progress (
+      episode_id INTEGER PRIMARY KEY,
+      deleted_at DATETIME NOT NULL
+    )
+  `);
+
+  dbRun(`
+    CREATE TABLE IF NOT EXISTS deleted_listen_later (
+      episode_id INTEGER PRIMARY KEY,
+      deleted_at DATETIME NOT NULL
+    )
+  `);
+
+  dbRun(`
+    CREATE TABLE IF NOT EXISTS listening_activity_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      episode_id INTEGER NOT NULL,
+      listened_seconds REAL NOT NULL,
+      recorded_at DATETIME NOT NULL,
+      source_device_id TEXT,
+      source_session_id TEXT,
+      FOREIGN KEY (episode_id) REFERENCES episodes(id)
+    )
+  `);
+
+  dbRun(`
+    CREATE TABLE IF NOT EXISTS processed_sync_mutations (
+      mutation_id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      episode_id INTEGER NOT NULL,
+      operation TEXT NOT NULL,
+      server_updated_at DATETIME NOT NULL,
+      payload_json TEXT NOT NULL
     )
   `);
 
@@ -111,11 +185,19 @@ export function initDatabase() {
   dbRun(`CREATE INDEX IF NOT EXISTS idx_progress_last_updated ON progress(last_updated DESC)`);
   dbRun(`CREATE INDEX IF NOT EXISTS idx_listen_later_episode_id ON listen_later(episode_id)`);
   dbRun(`CREATE INDEX IF NOT EXISTS idx_listen_later_added_at ON listen_later(added_at DESC)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_deleted_podcasts_deleted_at ON deleted_podcasts(deleted_at DESC)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_deleted_episodes_deleted_at ON deleted_episodes(deleted_at DESC)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_deleted_progress_deleted_at ON deleted_progress(deleted_at DESC)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_deleted_listen_later_deleted_at ON deleted_listen_later(deleted_at DESC)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_processed_sync_mutations_entity_episode ON processed_sync_mutations(entity_type, episode_id)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_processed_sync_mutations_server_updated_at ON processed_sync_mutations(server_updated_at DESC)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_listening_activity_recorded_at ON listening_activity_events(recorded_at DESC)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_listening_activity_episode_id ON listening_activity_events(episode_id)`);
 
   // Backfill timestamp columns for existing episodes
-  dbRun(`UPDATE episodes SET created_at = CURRENT_TIMESTAMP WHERE created_at IS NULL`);
+  dbRun(`UPDATE episodes SET created_at = STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE created_at IS NULL`);
   dbRun(`UPDATE episodes SET updated_at = pub_date WHERE updated_at IS NULL AND pub_date IS NOT NULL`);
-  dbRun(`UPDATE episodes SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL`);
+  dbRun(`UPDATE episodes SET updated_at = STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE updated_at IS NULL`);
 
   console.log('Database initialized successfully');
 }
@@ -127,25 +209,39 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
   description?: string;
   audioUrl: string;
   imageUrl?: string;
+  chaptersJson?: string;
   duration?: number;
   pubDate?: Date;
 }>): number {
+  // Use ISO format timestamps for consistency with delta sync
   const insert = db.prepare(`
-    INSERT INTO episodes (podcast_id, guid, title, description, audio_url, image_url, duration, pub_date, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    INSERT INTO episodes (podcast_id, guid, title, description, audio_url, image_url, chapters_json, duration, pub_date, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(podcast_id, guid) DO UPDATE SET
       title = excluded.title,
       description = excluded.description,
       audio_url = excluded.audio_url,
       image_url = excluded.image_url,
+      chapters_json = excluded.chapters_json,
       duration = excluded.duration,
       pub_date = excluded.pub_date,
-      updated_at = CURRENT_TIMESTAMP
+      updated_at = CASE
+        WHEN episodes.title IS NOT excluded.title
+          OR episodes.description IS NOT excluded.description
+          OR episodes.audio_url IS NOT excluded.audio_url
+          OR episodes.image_url IS NOT excluded.image_url
+          OR episodes.chapters_json IS NOT excluded.chapters_json
+          OR episodes.duration IS NOT excluded.duration
+          OR episodes.pub_date IS NOT excluded.pub_date
+        THEN ?
+        ELSE episodes.updated_at
+      END
   `);
 
   const insertMany = db.transaction((eps: typeof episodes) => {
     let inserted = 0;
     for (const ep of eps) {
+      const now = new Date().toISOString();
       const result = insert.run(
         podcastId,
         ep.guid,
@@ -153,8 +249,12 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
         ep.description || null,
         ep.audioUrl,
         ep.imageUrl || null,
+        ep.chaptersJson || null,
         ep.duration || null,
-        ep.pubDate ? ep.pubDate.toISOString() : null
+        ep.pubDate ? ep.pubDate.toISOString() : null,
+        now, // created_at
+        now, // updated_at for INSERT
+        now  // updated_at for UPDATE CASE
       );
       if (result.changes > 0) inserted++;
     }

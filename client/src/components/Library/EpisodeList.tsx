@@ -1,23 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { PlayCircle, PauseCircle, Clock, Calendar, CheckCircle2 } from 'lucide-react';
+import { Play, Pause, Clock, Calendar, CheckCircle2 } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
 import { usePlayerState, usePlayerControls } from '../../contexts/PlayerContext';
+import { Episode } from '../../types/episode';
 import { formatDuration, formatRelativeDate, getProgress } from '../../utils/formatting';
 import EpisodeDescriptionModal from './EpisodeDescriptionModal';
 import './Library.css';
-
-interface Episode {
-    id: number;
-    title: string;
-    description: string;
-    audio_url: string;
-    podcast_id?: number;
-    duration: number;
-    pub_date: string;
-    current_time?: number;
-    completed?: boolean;
-}
 
 export default function EpisodeList() {
     const { podcastId } = useParams<{ podcastId: string }>();
@@ -48,6 +37,13 @@ export default function EpisodeList() {
         ));
     }, []);
 
+    const handleEpisodeUpdate = useCallback((updatedEpisode: Episode) => {
+        setEpisodes(prev => prev.map((episode) =>
+            episode.id === updatedEpisode.id ? { ...episode, ...updatedEpisode } : episode
+        ));
+        setSelectedEpisode(updatedEpisode);
+    }, []);
+
     if (loading) {
         return (
             <div className="loading-container">
@@ -64,15 +60,23 @@ export default function EpisodeList() {
                     const isPlaying = currentEpisode?.id === episode.id;
 
                     return (
-                        <div key={episode.id} className={`episode-row ${isPlaying ? 'playing' : ''}`}>
+                        <div
+                            key={episode.id}
+                            className={`episode-row ${isPlaying ? 'playing' : ''}`}
+                            onClick={() => setSelectedEpisode(episode)}
+                        >
                             <button
+                                type="button"
                                 className="play-button-small"
-                                onClick={() => handlePlay(episode)}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    handlePlay(episode);
+                                }}
                             >
                                 {isPlaying ? (
-                                    <PauseCircle size={32} className="text-accent" fill="currentColor" />
+                                    <Pause size={18} strokeWidth={2.4} />
                                 ) : (
-                                    <PlayCircle size={32} className="text-muted hover:text-accent" />
+                                    <Play size={18} strokeWidth={2.4} fill="currentColor" />
                                 )}
                             </button>
 
@@ -119,6 +123,7 @@ export default function EpisodeList() {
                 <EpisodeDescriptionModal
                     episode={selectedEpisode}
                     onClose={() => setSelectedEpisode(null)}
+                    onEpisodeUpdate={handleEpisodeUpdate}
                     onProgressReset={() => handleProgressReset(selectedEpisode.id)}
                 />
             )}

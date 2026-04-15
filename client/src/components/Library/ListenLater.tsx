@@ -1,19 +1,22 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookmarkMinus } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
-import { usePlayerState, usePlayerControls } from '../../contexts/PlayerContext';
+import { useServerSettings } from '../../contexts/ServerSettingsContext';
+import { usePlayerState, usePlayerTime, usePlayerControls } from '../../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
 import { Episode } from '../../types/episode';
 import EpisodeRow from './EpisodeRow';
 import EpisodeDescriptionModal from './EpisodeDescriptionModal';
+import ListenLaterToggleButton from './ListenLaterToggleButton';
 import './Library.css';
 
 export default function ListenLater() {
+    const { completionThresholdPercent } = useServerSettings();
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const { currentEpisode } = usePlayerState();
+    const { currentTime, duration } = usePlayerTime();
     const { play } = usePlayerControls();
     const navigate = useNavigate();
 
@@ -28,7 +31,18 @@ export default function ListenLater() {
         loadEpisodes();
     }, [loadEpisodes]);
 
-    useRefreshOnFocus(loadEpisodes, !loading);
+    useEffect(() => {
+        if (!currentEpisode || duration <= 0 || currentTime < duration * (completionThresholdPercent / 100)) {
+            return;
+        }
+
+        setEpisodes(prev => prev.some(ep => ep.id === currentEpisode.id)
+            ? prev.filter(ep => ep.id !== currentEpisode.id)
+            : prev);
+        setSelectedEpisode(prev => prev?.id === currentEpisode.id ? null : prev);
+    }, [completionThresholdPercent, currentEpisode, currentTime, duration]);
+
+    useRefreshOnFocus(loadEpisodes, { enabled: !loading, enablePolling: false });
 
     const handlePlay = useCallback((episode: Episode) => {
         play(episode);
@@ -38,13 +52,12 @@ export default function ListenLater() {
         setSelectedEpisode(episode);
     }, []);
 
-    const handleRemove = useCallback(async (episodeId: number) => {
-        try {
-            await podcastsApi.removeFromListenLater(episodeId);
-            setEpisodes(prev => prev.filter(ep => ep.id !== episodeId));
-        } catch (error) {
-            console.error('Failed to remove from listen later:', error);
-        }
+    const handleEpisodeUpdate = useCallback((updatedEpisode: Episode) => {
+        setEpisodes(prev => updatedEpisode.completed
+            ? prev.filter((episode) => episode.id !== updatedEpisode.id)
+            : prev.map((episode) => episode.id === updatedEpisode.id ? { ...episode, ...updatedEpisode } : episode)
+        );
+        setSelectedEpisode(updatedEpisode);
     }, []);
 
     if (loading || episodes.length === 0) {
@@ -53,8 +66,10 @@ export default function ListenLater() {
 
     return (
         <>
-            <div className="episode-list listen-later-list">
-                <h3 style={{ padding: '1rem 1rem 0.5rem', fontSize: '1.25rem' }}>Später Hören</h3>
+            <div className="episode-list listen-later-list section-reveal section-delay-1">
+                <div className="section-header">
+                    <h3>Später Hören</h3>
+                </div>
                 {episodes.map((episode) => (
                     <EpisodeRow
                         key={episode.id}
@@ -63,38 +78,33 @@ export default function ListenLater() {
                         onPlay={handlePlay}
                         onTitleClick={handleTitleClick}
                         actionButton={
-                            <button
-                                className="btn-icon btn-ghost listen-later-remove"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleRemove(episode.id);
+                            <ListenLaterToggleButton
+                                episodeId={episode.id}
+                                initialIsInListenLater
+                                onChange={(isInListenLater) => {
+                                    if (!isInListenLater) {
+                                        setEpisodes(prev => prev.filter(ep => ep.id !== episode.id));
+                                    }
                                 }}
-                                title="Aus Später Hören entfernen"
-                            >
-                                <BookmarkMinus size={20} />
-                            </button>
+                            />
                         }
                     />
                 ))}
 
-                <div
-                    style={{
-                        padding: '1rem',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        color: 'var(--color-text-muted)',
-                        fontSize: '0.9rem'
-                    }}
+                <button
+                    type="button"
+                    className="section-list-link"
                     onClick={() => navigate('/listen-later')}
                 >
-                    Alle anzeigen →
-                </div>
+                    Alle anzeigen <span aria-hidden="true">→</span>
+                </button>
             </div>
 
             {selectedEpisode && (
                 <EpisodeDescriptionModal
                     episode={selectedEpisode}
                     onClose={() => setSelectedEpisode(null)}
+                    onEpisodeUpdate={handleEpisodeUpdate}
                 />
             )}
         </>

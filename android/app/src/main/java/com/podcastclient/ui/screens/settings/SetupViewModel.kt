@@ -15,6 +15,7 @@ import javax.inject.Inject
 data class SetupUiState(
     val serverUrl: String = "",
     val isLoading: Boolean = false,
+    val loadingMessage: String? = null,
     val error: String? = null
 )
 
@@ -28,7 +29,7 @@ class SetupViewModel @Inject constructor(
     val uiState: StateFlow<SetupUiState> = _uiState.asStateFlow()
 
     fun updateServerUrl(url: String) {
-        _uiState.update { it.copy(serverUrl = url, error = null) }
+        _uiState.update { it.copy(serverUrl = url, error = null, loadingMessage = null) }
     }
 
     fun completeSetup(onComplete: () -> Unit) {
@@ -40,18 +41,31 @@ class SetupViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    loadingMessage = "Connecting to server…",
+                    error = null
+                )
+            }
             try {
                 settingsRepository.setServerUrl(url)
-                settingsRepository.setSetupCompleted(true)
+                _uiState.update {
+                    it.copy(
+                        loadingMessage = "Initial sync in progress. This can take a few minutes for large libraries."
+                    )
+                }
                 // Try to sync from server to verify connection
                 podcastRepository.syncFromServer()
+                settingsRepository.setSetupCompleted(true)
                 onComplete()
             } catch (e: Exception) {
+                settingsRepository.setSetupCompleted(false)
                 _uiState.update {
                     it.copy(
                         error = "Could not connect to server. Please check the URL.",
-                        isLoading = false
+                        isLoading = false,
+                        loadingMessage = null
                     )
                 }
             }

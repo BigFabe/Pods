@@ -24,7 +24,7 @@ import coil.compose.AsyncImage
 import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
-import com.podcastclient.ui.components.MiniPlayer
+import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,8 +37,10 @@ fun PodcastDetailScreen(
     playbackController: PlaybackController
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val playbackState by playbackController.playbackState.collectAsState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val currentEpisode by playbackController.currentEpisode.collectAsState()
+    val isPlaying by playbackController.isPlaying.collectAsState()
+    val hasActiveEpisode = currentEpisode != null
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -67,7 +69,6 @@ fun PodcastDetailScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
                 title = {
@@ -118,13 +119,10 @@ fun PodcastDetailScreen(
             )
         },
         bottomBar = {
-            if (playbackState.currentEpisode != null) {
-                MiniPlayer(
-                    playbackState = playbackState,
-                    onPlayPauseClick = { playbackController.togglePlayPause() },
-                    onClick = onMiniPlayerClick
-                )
-            }
+            PlaybackMiniPlayerBar(
+                playbackController = playbackController,
+                onMiniPlayerClick = onMiniPlayerClick
+            )
         }
     ) { paddingValues ->
         PullToRefreshBox(
@@ -135,8 +133,10 @@ fun PodcastDetailScreen(
                 .padding(paddingValues)
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = if (playbackState.currentEpisode != null) 80.dp else 16.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(bottom = if (hasActiveEpisode) 80.dp else 16.dp)
             ) {
                 // Podcast Header
                 item {
@@ -157,12 +157,12 @@ fun PodcastDetailScreen(
                 }
 
                 // Episodes List
-                items(uiState.episodes) { episode ->
+                items(uiState.episodes, key = { it.id }) { episode ->
                     EpisodeListItem(
                         episode = episode,
-                        isPlaying = playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying,
+                        isPlaying = currentEpisode?.id == episode.id && isPlaying,
                         onPlayClick = {
-                            if (playbackState.currentEpisode?.id == episode.id) {
+                            if (currentEpisode?.id == episode.id) {
                                 playbackController.togglePlayPause()
                             } else {
                                 playbackController.playEpisode(
@@ -178,8 +178,12 @@ fun PodcastDetailScreen(
                             onEpisodeClick(episode.id)
                         },
                         onAddToListenLater = { viewModel.addToListenLater(episode.id) },
-                        onShowDescription = {
-                            onEpisodeClick(episode.id)
+                        onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
+                        onMarkAsDone = {
+                            viewModel.markAsDone(
+                                episode.id,
+                                episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
+                            )
                         },
                         onResetProgress = { viewModel.resetProgress(episode.id) }
                     )

@@ -106,7 +106,11 @@ dependencies {
     // WorkManager
     implementation(libs.work.runtime.ktx)
     implementation(libs.hilt.work)
+    ksp(libs.hilt.work.compiler)
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
+
+    // Markdown
+    implementation(libs.commonmark)
 }

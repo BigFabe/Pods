@@ -6,6 +6,7 @@ import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
 import { Episode } from '../../types/episode';
 import EpisodeRow from './EpisodeRow';
 import EpisodeDescriptionModal from './EpisodeDescriptionModal';
+import ListenLaterToggleButton from './ListenLaterToggleButton';
 import './Library.css';
 
 export default function ContinueListening() {
@@ -27,7 +28,7 @@ export default function ContinueListening() {
         loadEpisodes();
     }, [loadEpisodes]);
 
-    useRefreshOnFocus(loadEpisodes, !loading);
+    useRefreshOnFocus(loadEpisodes, { enabled: !loading, enablePolling: false });
 
     const handlePlay = useCallback((episode: Episode) => {
         play(episode);
@@ -37,14 +38,24 @@ export default function ContinueListening() {
         setSelectedEpisode(episode);
     }, []);
 
+    const handleEpisodeUpdate = useCallback((updatedEpisode: Episode) => {
+        setEpisodes(prev => updatedEpisode.completed
+            ? prev.filter((episode) => episode.id !== updatedEpisode.id)
+            : prev.map((episode) => episode.id === updatedEpisode.id ? { ...episode, ...updatedEpisode } : episode)
+        );
+        setSelectedEpisode(updatedEpisode);
+    }, []);
+
     if (loading || episodes.length === 0) {
         return null;
     }
 
     return (
         <>
-            <div className="episode-list continue-list">
-                <h3 style={{ padding: '1rem 1rem 0.5rem', fontSize: '1.25rem' }}>Weiterhören</h3>
+            <div className="episode-list continue-list section-reveal">
+                <div className="section-header">
+                    <h3>Weiterhören</h3>
+                </div>
                 {episodes.map((episode) => (
                     <EpisodeRow
                         key={episode.id}
@@ -53,27 +64,24 @@ export default function ContinueListening() {
                         onPlay={handlePlay}
                         onTitleClick={handleTitleClick}
                         showTimeLeft
+                        actionButton={<ListenLaterToggleButton episodeId={episode.id} />}
                     />
                 ))}
 
-                <div
-                    style={{
-                        padding: '1rem',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        color: 'var(--color-text-muted)',
-                        fontSize: '0.9rem'
-                    }}
+                <button
+                    type="button"
+                    className="section-list-link"
                     onClick={() => navigate('/continue')}
                 >
-                    Alle weiterhören →
-                </div>
+                    Alle weiterhören <span aria-hidden="true">→</span>
+                </button>
             </div>
 
             {selectedEpisode && (
                 <EpisodeDescriptionModal
                     episode={selectedEpisode}
                     onClose={() => setSelectedEpisode(null)}
+                    onEpisodeUpdate={handleEpisodeUpdate}
                 />
             )}
         </>

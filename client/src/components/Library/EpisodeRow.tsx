@@ -1,8 +1,10 @@
 import React, { memo, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PlayCircle, PauseCircle, Clock, Calendar, CheckCircle2 } from 'lucide-react';
+import { Play, Pause, Clock, Calendar, CheckCircle2 } from 'lucide-react';
 import { Episode } from '../../types/episode';
 import { formatDuration, formatRelativeDate, formatTimeLeft, getProgress } from '../../utils/formatting';
+import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
+import ProgressiveImage from '../Common/ProgressiveImage';
 
 interface EpisodeRowProps {
     episode: Episode;
@@ -11,6 +13,7 @@ interface EpisodeRowProps {
     onTitleClick: (episode: Episode) => void;
     showTimeLeft?: boolean;
     actionButton?: ReactNode;
+    showPlayButton?: boolean;
 }
 
 const EpisodeRow = memo(function EpisodeRow({
@@ -19,12 +22,16 @@ const EpisodeRow = memo(function EpisodeRow({
     onPlay,
     onTitleClick,
     showTimeLeft = false,
-    actionButton
+    actionButton,
+    showPlayButton = true
 }: EpisodeRowProps) {
     const navigate = useNavigate();
     const duration = episode.progress_duration || episode.duration;
     const progress = getProgress(episode.current_time, duration);
-    const displayImage = episode.image_url || episode.podcast_image;
+    const imageSource = episode.image_url || episode.podcast_image;
+    const displayImage = getOptimizedImageUrl(imageSource, 160);
+    const displayImagePlaceholder = getOptimizedImageUrl(imageSource, 40);
+    const displayImageSrcSet = getOptimizedImageSrcSet(imageSource, [64, 128, 160]);
 
     const handlePodcastClick = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -33,15 +40,30 @@ const EpisodeRow = memo(function EpisodeRow({
         }
     };
 
+    const handlePlayClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        onPlay(episode);
+    };
+
     return (
-        <div className={`episode-row episode-card-row ${isPlaying ? 'playing' : ''}`}>
+        <div
+            className={`episode-row episode-card-row ${isPlaying ? 'playing' : ''}`}
+            onClick={() => onTitleClick(episode)}
+        >
             <div className="episode-image-container">
                 {displayImage ? (
-                    <img
+                    <ProgressiveImage
                         src={displayImage}
+                        placeholderSrc={displayImagePlaceholder}
                         alt=""
                         className="episode-image"
+                        srcSet={displayImageSrcSet}
+                        sizes="56px"
                         loading="lazy"
+                        decoding="async"
+                        fetchPriority="low"
+                        width={64}
+                        height={64}
                     />
                 ) : (
                     <div className="episode-image-placeholder" />
@@ -58,15 +80,13 @@ const EpisodeRow = memo(function EpisodeRow({
 
             <div className="episode-info">
                 <span
-                    className="podcast-name"
-                    style={{ cursor: 'pointer' }}
+                    className={`podcast-name${episode.podcast_id ? ' podcast-name-link' : ''}`}
                     onClick={handlePodcastClick}
                 >
                     {episode.podcast_title}
                 </span>
                 <h4
-                    className="episode-title line-clamp-2"
-                    style={{ cursor: 'pointer' }}
+                    className="episode-title line-clamp-2 episode-title-clickable"
                     onClick={() => onTitleClick(episode)}
                 >
                     {episode.title}
@@ -93,18 +113,25 @@ const EpisodeRow = memo(function EpisodeRow({
                 </div>
             </div>
 
-            {actionButton}
+            {actionButton ? (
+                <div className="episode-row-action" onClick={(e) => e.stopPropagation()}>
+                    {actionButton}
+                </div>
+            ) : null}
 
-            <button
-                className="play-button-card"
-                onClick={() => onPlay(episode)}
-            >
-                {isPlaying ? (
-                    <PauseCircle size={40} className="text-accent" fill="currentColor" />
-                ) : (
-                    <PlayCircle size={40} className="text-muted hover:text-accent" />
-                )}
-            </button>
+            {showPlayButton ? (
+                <button
+                    type="button"
+                    className="play-button-card"
+                    onClick={handlePlayClick}
+                >
+                    {isPlaying ? (
+                        <Pause size={18} strokeWidth={2.4} />
+                    ) : (
+                        <Play size={18} strokeWidth={2.4} fill="currentColor" />
+                    )}
+                </button>
+            ) : null}
         </div>
     );
 });

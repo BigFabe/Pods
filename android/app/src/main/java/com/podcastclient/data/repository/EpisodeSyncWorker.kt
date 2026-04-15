@@ -14,6 +14,7 @@ class EpisodeSyncWorker @AssistedInject constructor(
     @Assisted private val context: Context,
     @Assisted workerParams: WorkerParameters,
     private val podcastRepository: PodcastRepository,
+    private val syncManager: SyncManager,
     private val logger: AppLogger
 ) : CoroutineWorker(context, workerParams) {
 
@@ -24,10 +25,15 @@ class EpisodeSyncWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         return try {
+            if (!syncManager.shouldSync()) {
+                logger.i(TAG, "Skipping episode sync (recent sync already completed)")
+                return Result.success()
+            }
+
             logger.i(TAG, "Starting episode sync in background")
-            
+
             podcastRepository.syncFromServer(forceFullSync = false)
-            
+
             logger.i(TAG, "Episode sync completed successfully")
             Result.success()
         } catch (e: Exception) {

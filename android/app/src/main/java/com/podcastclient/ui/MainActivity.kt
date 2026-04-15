@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
@@ -22,6 +23,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.podcastclient.data.repository.AppearanceMode
 import com.podcastclient.data.repository.EpisodeSyncWorker
 import com.podcastclient.data.repository.ProgressSyncService
 import com.podcastclient.data.repository.SettingsRepository
@@ -71,10 +73,15 @@ class MainActivity : ComponentActivity() {
         })
 
         setContent {
-            val darkMode by settingsRepository.darkMode.collectAsState(initial = false)
+            val appearanceMode by settingsRepository.appearanceMode.collectAsState(initial = AppearanceMode.SYSTEM)
             val setupCompleted by settingsRepository.setupCompleted.collectAsState(initial = false)
+            val darkTheme = when (appearanceMode) {
+                AppearanceMode.SYSTEM -> isSystemInDarkTheme()
+                AppearanceMode.LIGHT -> false
+                AppearanceMode.DARK -> true
+            }
 
-            PodcastClientTheme(darkTheme = darkMode) {
+            PodcastClientTheme(darkTheme = darkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

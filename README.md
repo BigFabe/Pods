@@ -5,12 +5,11 @@ Ein moderner, serverseitiger Podcast-Client mit Cloud-Synchronisation. Perfekt f
 ## Features
 
 - ✅ **Podcast-Verwaltung**: Abonniere Podcasts per RSS Feed
+- ✅ **Podcast-Charts**: Entdecke Top-Podcasts nach Land und Kategorie
 - ✅ **Cloud-Sync**: Alle Daten (Podcasts, Hörfortschritt) werden serverseitig gespeichert
 - ✅ **Einfach**: Keine Benutzerverwaltung oder Passwörter - einfach starten und loslegen
 - ✅ **Moderne Benutzeroberfläche**: Dunkles Theme mit vibranten Akzenten und Glassmorphismus
 - ✅ **Audio-Player**: Vollwertiger Player mit Geschwindigkeitssteuerung und automatischem Fortschritts-Speichern
-- ✅ **Mobile-First**: Responsive Design, optimiert für Smartphones
-- ✅ **PWA-Ready**: Kann als App auf dem Smartphone installiert werden
 - ✅ **Docker-Deployment**: Einfaches Deployment mit Docker Compose
 
 ## Tech Stack
@@ -25,7 +24,6 @@ Ein moderner, serverseitiger Podcast-Client mit Cloud-Synchronisation. Perfekt f
 - React + TypeScript
 - Vite
 - React Router
-- PWA Support
 
 ## Installation & Entwicklung
 
@@ -107,6 +105,8 @@ NODE_ENV=development
 
 ### Podcasts
 - `GET /api/podcasts` - Alle Podcasts abrufen
+- `GET /api/podcasts/charts/options` - Verfuegbare Laender und Kategorien fuer Charts
+- `GET /api/podcasts/charts` - Top-Podcast-Charts abrufen
 - `POST /api/podcasts/subscribe` - Podcast hinzufügen
 - `DELETE /api/podcasts/:id` - Podcast löschen
 - `GET /api/podcasts/:id/episodes` - Episodes eines Podcasts

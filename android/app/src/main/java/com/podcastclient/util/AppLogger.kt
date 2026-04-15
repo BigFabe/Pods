@@ -53,7 +53,6 @@ class AppLogger @Inject constructor() {
 
     fun d(tag: String, message: String) {
         Log.d(tag, message)
-        addEntry(LogLevel.DEBUG, tag, message)
     }
 
     fun i(tag: String, message: String) {

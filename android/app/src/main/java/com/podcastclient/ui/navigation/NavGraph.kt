@@ -1,6 +1,5 @@
 package com.podcastclient.ui.navigation
 
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +40,9 @@ sealed class Screen(val route: String) {
     data object Settings : Screen("settings")
 }
 
+private const val NAV_ENTER_DURATION_MS = 180
+private const val NAV_EXIT_DURATION_MS = 140
+
 @Composable
 fun NavGraph(
     navController: NavHostController,
@@ -52,28 +54,16 @@ fun NavGraph(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            slideIntoContainer(
-                AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(300)
-            )
+            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS))
         },
         exitTransition = {
-            slideOutOfContainer(
-                AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(300)
-            )
+            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS))
         },
         popEnterTransition = {
-            slideIntoContainer(
-                AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(300)
-            )
+            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS))
         },
         popExitTransition = {
-            slideOutOfContainer(
-                AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(300)
-            )
+            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS))
         }
     ) {
         composable(Screen.Setup.route) {
@@ -138,6 +128,9 @@ fun NavGraph(
         composable(Screen.Player.route) {
             PlayerScreen(
                 onBackClick = { navController.popBackStack() },
+                onPodcastClick = { podcastId ->
+                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
+                },
                 playbackController = playbackController
             )
         }

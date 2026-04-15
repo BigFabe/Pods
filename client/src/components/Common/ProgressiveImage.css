@@ -1,0 +1,27 @@
+.progressive-image {
+    background-color: var(--color-bg-tertiary);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    display: block;
+    opacity: 0;
+    transition: opacity 180ms ease;
+}
+
+.progressive-image.is-loading {
+    opacity: 0;
+}
+
+.progressive-image.is-loaded {
+    opacity: 1;
+}
+
+html.browser-firefox .progressive-image {
+    transition-duration: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .progressive-image {
+        transition: none;
+    }
+}

@@ -26,6 +26,10 @@ export function formatTimeLeft(currentTime: number, duration: number): string {
 
 export function formatRelativeDate(dateString: string): string {
     const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) {
+        return 'Unbekannt';
+    }
+
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffDays = Math.floor(diffMs / (1000 * 3600 * 24));
@@ -52,4 +56,70 @@ export function formatFullDate(dateString: string): string {
 export function getProgress(currentTime?: number, duration?: number): number {
     if (!currentTime || !duration || duration === 0) return 0;
     return Math.min(100, (currentTime / duration) * 100);
+}
+
+export interface EpisodeChapter {
+    startTime: number;
+    title: string;
+}
+
+function parseChapterStartTime(value: unknown): number | null {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return value;
+    }
+
+    if (typeof value === 'string') {
+        const parsed = Number(value.trim());
+        if (Number.isFinite(parsed)) {
+            return parsed;
+        }
+    }
+
+    return null;
+}
+
+export function parseChaptersJson(chaptersJson?: string | null): EpisodeChapter[] {
+    if (!chaptersJson || typeof chaptersJson !== 'string') return [];
+
+    const trimmed = chaptersJson.trim();
+    if (!trimmed) return [];
+
+    let payload: unknown;
+    try {
+        payload = JSON.parse(trimmed);
+    } catch {
+        return [];
+    }
+
+    const items = Array.isArray(payload)
+        ? payload
+        : Array.isArray((payload as { chapters?: unknown[] } | null)?.chapters)
+            ? (payload as { chapters: unknown[] }).chapters
+            : [];
+
+    const chapters = items
+        .map((item) => {
+            if (!item || typeof item !== 'object') return null;
+            const obj = item as Record<string, unknown>;
+            const startTime = parseChapterStartTime(obj.startTime ?? obj.start ?? obj.time);
+            const titleRaw = obj.title ?? obj.name;
+            const title = typeof titleRaw === 'string' ? titleRaw.trim() : '';
+            if (startTime === null || !Number.isFinite(startTime) || startTime < 0 || title.length === 0) {
+                return null;
+            }
+            return { startTime, title };
+        })
+        .filter((chapter): chapter is EpisodeChapter => chapter !== null)
+        .sort((a, b) => a.startTime - b.startTime);
+
+    const result: EpisodeChapter[] = [];
+    let lastStart = -1;
+    for (const chapter of chapters) {
+        const roundedStart = Math.round(chapter.startTime * 1000) / 1000;
+        if (roundedStart === lastStart) continue;
+        result.push({ startTime: roundedStart, title: chapter.title });
+        lastStart = roundedStart;
+    }
+
+    return result;
 }

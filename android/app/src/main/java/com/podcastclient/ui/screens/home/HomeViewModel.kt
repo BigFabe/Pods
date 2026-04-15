@@ -7,6 +7,7 @@ import com.podcastclient.domain.model.Episode
 import com.podcastclient.domain.model.Podcast
 import com.podcastclient.domain.repository.PodcastRepository
 import com.podcastclient.domain.repository.ProgressRepository
+import com.podcastclient.util.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -16,6 +17,8 @@ data class HomeUiState(
     val podcasts: List<Podcast> = emptyList(),
     val continueListening: List<Episode> = emptyList(),
     val recentEpisodes: List<Episode> = emptyList(),
+    val listenLater: List<Episode> = emptyList(),
+    val isRecentEpisodesLoading: Boolean = true,
     val isLoading: Boolean = true,
     val error: String? = null
 )
@@ -24,13 +27,19 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val podcastRepository: PodcastRepository,
     private val progressRepository: ProgressRepository,
-    private val syncManager: SyncManager
+    private val syncManager: SyncManager,
+    private val logger: AppLogger
 ) : ViewModel() {
+
+    private companion object {
+        const val TAG = "HomeViewModel"
+    }
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {
+        logger.i(TAG, "HomeViewModel initialized, loading cached data and starting background sync")
         loadData()
         // Sync in background without blocking UI - show cached data immediately
         syncInBackground()
@@ -38,15 +47,22 @@ class HomeViewModel @Inject constructor(
 
     private fun syncInBackground() {
         viewModelScope.launch {
-            // Don't check shouldSync - always sync on start but don't block UI
             try {
+                logger.d(TAG, "Background sync: Syncing local progress to server...")
                 // Sync any pending local progress to server
                 progressRepository.syncUnsyncedProgress()
+
+                if (!syncManager.shouldSync()) {
+                    logger.d(TAG, "Background sync: Skipped (recent sync already completed)")
+                    return@launch
+                }
+
+                logger.d(TAG, "Background sync: Starting server sync...")
                 // Sync data from server in background
-                podcastRepository.syncFromServer()
-                syncManager.markSynced()
+                podcastRepository.syncFromServer(forceFullSync = false)
+                logger.i(TAG, "Background sync: Complete")
             } catch (e: Exception) {
-                // Ignore sync errors on start - offline mode
+                logger.w(TAG, "Background sync failed (offline mode): ${e.message}")
             }
         }
     }
@@ -54,7 +70,10 @@ class HomeViewModel @Inject constructor(
     private fun loadData() {
         viewModelScope.launch {
             podcastRepository.getPodcasts()
-                .catch { e -> _uiState.update { it.copy(error = e.message) } }
+                .catch { e ->
+                    logger.e(TAG, "Failed to load podcasts: ${e.message}")
+                    _uiState.update { it.copy(error = e.message) }
+                }
                 .collect { podcasts ->
                     _uiState.update { it.copy(podcasts = podcasts, isLoading = false) }
                 }
@@ -62,7 +81,7 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch {
             podcastRepository.getContinueListening()
-                .catch { /* ignore */ }
+                .catch { e -> logger.e(TAG, "Failed to load continue listening: ${e.message}") }
                 .collect { episodes ->
                     _uiState.update { it.copy(continueListening = episodes) }
                 }
@@ -70,14 +89,31 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch {
             podcastRepository.getRecentEpisodes(10)
-                .catch { /* ignore */ }
+                .catch { e ->
+                    logger.e(TAG, "Failed to load recent episodes: ${e.message}")
+                    _uiState.update { it.copy(isRecentEpisodesLoading = false) }
+                }
                 .collect { episodes ->
-                    _uiState.update { it.copy(recentEpisodes = episodes) }
+                    _uiState.update {
+                        it.copy(
+                            recentEpisodes = episodes,
+                            isRecentEpisodesLoading = false
+                        )
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            podcastRepository.getListenLater(10)
+                .catch { e -> logger.e(TAG, "Failed to load listen later: ${e.message}") }
+                .collect { episodes ->
+                    _uiState.update { it.copy(listenLater = episodes) }
                 }
         }
     }
 
     fun refresh() {
+        logger.i(TAG, "Manual refresh triggered by user")
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             try {
@@ -85,7 +121,9 @@ class HomeViewModel @Inject constructor(
                 progressRepository.syncUnsyncedProgress()
                 // Use efficient delta sync on pull-to-refresh
                 podcastRepository.syncFromServer(forceFullSync = false)
+                logger.i(TAG, "Manual refresh complete")
             } catch (e: Exception) {
+                logger.e(TAG, "Manual refresh failed: ${e.message}")
                 _uiState.update { it.copy(error = e.message) }
             } finally {
                 _uiState.update { it.copy(isLoading = false) }
@@ -103,10 +141,30 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun removeFromListenLater(episodeId: Int) {
+        viewModelScope.launch {
+            try {
+                podcastRepository.removeFromListenLater(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
     fun resetProgress(episodeId: Int) {
         viewModelScope.launch {
             try {
                 progressRepository.resetProgress(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun markAsDone(episodeId: Int, durationSeconds: Double) {
+        viewModelScope.launch {
+            try {
+                progressRepository.markAsCompleted(episodeId, durationSeconds)
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = e.message) }
             }

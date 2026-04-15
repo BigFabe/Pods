@@ -6,6 +6,7 @@ import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
 import { Episode } from '../../types/episode';
 import EpisodeRow from './EpisodeRow';
 import EpisodeDescriptionModal from './EpisodeDescriptionModal';
+import ListenLaterToggleButton from './ListenLaterToggleButton';
 import './Library.css';
 
 export default function RecentEpisodesList() {
@@ -27,7 +28,7 @@ export default function RecentEpisodesList() {
         loadEpisodes();
     }, [loadEpisodes]);
 
-    useRefreshOnFocus(loadEpisodes, !loading);
+    useRefreshOnFocus(loadEpisodes, { enabled: !loading, enablePolling: false });
 
     const handlePlay = useCallback((episode: Episode) => {
         play(episode);
@@ -35,6 +36,13 @@ export default function RecentEpisodesList() {
 
     const handleTitleClick = useCallback((episode: Episode) => {
         setSelectedEpisode(episode);
+    }, []);
+
+    const handleEpisodeUpdate = useCallback((updatedEpisode: Episode) => {
+        setEpisodes(prev => prev.map((episode) =>
+            episode.id === updatedEpisode.id ? { ...episode, ...updatedEpisode } : episode
+        ));
+        setSelectedEpisode(updatedEpisode);
     }, []);
 
     if (loading) {
@@ -51,8 +59,10 @@ export default function RecentEpisodesList() {
 
     return (
         <>
-            <div className="episode-list recent-list">
-                <h3 style={{ padding: '1rem 1rem 0.5rem', fontSize: '1.25rem' }}>Neue Folgen</h3>
+            <div className="episode-list recent-list section-reveal section-delay-1">
+                <div className="section-header">
+                    <h3>Neue Folgen</h3>
+                </div>
                 {episodes.map((episode) => (
                     <EpisodeRow
                         key={episode.id}
@@ -60,27 +70,24 @@ export default function RecentEpisodesList() {
                         isPlaying={currentEpisode?.id === episode.id}
                         onPlay={handlePlay}
                         onTitleClick={handleTitleClick}
+                        actionButton={<ListenLaterToggleButton episodeId={episode.id} />}
                     />
                 ))}
 
-                <div
-                    style={{
-                        padding: '1rem',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        color: 'var(--color-text-muted)',
-                        fontSize: '0.9rem'
-                    }}
+                <button
+                    type="button"
+                    className="section-list-link"
                     onClick={() => navigate('/recents')}
                 >
-                    Alle neuen Folgen anzeigen →
-                </div>
+                    Alle neuen Folgen anzeigen <span aria-hidden="true">→</span>
+                </button>
             </div>
 
             {selectedEpisode && (
                 <EpisodeDescriptionModal
                     episode={selectedEpisode}
                     onClose={() => setSelectedEpisode(null)}
+                    onEpisodeUpdate={handleEpisodeUpdate}
                 />
             )}
         </>

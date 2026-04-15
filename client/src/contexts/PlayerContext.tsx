@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useServerSettings } from './ServerSettingsContext';
 import { progressApi } from '../services/api';
+import { liveSync } from '../services/liveSync';
+import { createPlaybackSessionId, getPlaybackDeviceId } from '../utils/playbackIdentity';
 
 interface Episode {
     id: number;
@@ -10,8 +13,15 @@ interface Episode {
     podcast_title?: string;
     podcast_image?: string;
     image_url?: string;
+    chapters_json?: string;
     current_time?: number;
     duration?: number;
+}
+
+interface ProgressResponse {
+    current_time?: number;
+    duration?: number;
+    completed?: number | boolean;
 }
 
 // Separate context types for granular subscriptions
@@ -42,6 +52,9 @@ const PlayerTimeContext = createContext<PlayerTimeContextType | undefined>(undef
 const PlayerControlsContext = createContext<PlayerControlsContextType | undefined>(undefined);
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
+    const { completionThresholdPercent, defaultPlaybackRate } = useServerSettings();
+    const completionThresholdRatio = completionThresholdPercent / 100;
+
     // State context values
     const [currentEpisode, setCurrentEpisode] = useState<Episode | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -64,6 +77,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const completionMarkedRef = useRef<boolean>(false);
     const isPlayingRef = useRef<boolean>(false);
     const playbackRateRef = useRef<number>(1);
+    const hasManualPlaybackRateRef = useRef(false);
+    const playbackSessionIdRef = useRef<string | null>(null);
+    const playRequestIdRef = useRef(0);
 
     // Keep refs in sync with state
     useEffect(() => {
@@ -95,6 +111,86 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             }
         }
     }, []);
+
+    useEffect(() => {
+        if (hasManualPlaybackRateRef.current) {
+            return;
+        }
+
+        setPlaybackRateState(defaultPlaybackRate);
+        playbackRateRef.current = defaultPlaybackRate;
+
+        if (audioRef.current) {
+            audioRef.current.playbackRate = defaultPlaybackRate;
+            updatePositionState();
+        }
+    }, [defaultPlaybackRate, updatePositionState]);
+
+    const persistProgress = useCallback((episodeId: number, time: number, episodeDuration: number, completed: boolean) => {
+        void progressApi.save(episodeId, time, episodeDuration, completed, {
+            clientUpdatedAt: new Date().toISOString(),
+            deviceId: getPlaybackDeviceId(),
+            sessionId: playbackSessionIdRef.current ?? undefined,
+        });
+    }, []);
+
+    useEffect(() => {
+        return liveSync.subscribe((event) => {
+            const episode = currentEpisodeRef.current;
+            const audio = audioRef.current;
+            if (!episode || !audio) {
+                return;
+            }
+
+            if (event.entityType !== 'progress' || event.episodeId !== episode.id) {
+                return;
+            }
+
+            if (event.sourceSessionId && event.sourceSessionId === playbackSessionIdRef.current) {
+                return;
+            }
+
+            if (isPlayingRef.current) {
+                return;
+            }
+
+            void (async () => {
+                try {
+                    const response = await progressApi.get(event.episodeId);
+                    const serverProgress = response.data as ProgressResponse | null;
+                    const audioElement = audioRef.current;
+                    if (!audioElement || currentEpisodeRef.current?.id !== event.episodeId || isPlayingRef.current) {
+                        return;
+                    }
+
+                    const nextDuration = typeof serverProgress?.duration === 'number'
+                        ? serverProgress.duration
+                        : (Number.isFinite(audioElement.duration) ? audioElement.duration : duration);
+                    const nextTime = serverProgress?.completed
+                        ? nextDuration
+                        : typeof serverProgress?.current_time === 'number'
+                            ? Math.max(0, serverProgress.current_time)
+                            : 0;
+
+                    if (Number.isFinite(nextDuration) && nextDuration > 0) {
+                        setDuration(nextDuration);
+                    }
+                    setCurrentTime(nextTime);
+                    audioElement.currentTime = nextTime;
+                    setCurrentEpisode((current) => current && current.id === event.episodeId
+                        ? {
+                            ...current,
+                            current_time: nextTime,
+                            duration: Number.isFinite(nextDuration) && nextDuration > 0 ? nextDuration : current.duration,
+                        }
+                        : current
+                    );
+                } catch {
+                    // Keep local playback state if the live refresh request fails.
+                }
+            })();
+        });
+    }, [duration]);
 
     // Media Session API for background playback and lock screen controls
     const updateMediaSession = useCallback((episode: Episode) => {
@@ -187,9 +283,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
             if (!completionMarkedRef.current && audio.duration > 0 && currentEpisodeRef.current) {
                 const progress = audio.currentTime / audio.duration;
-                if (progress >= 0.95) {
+                if (progress >= completionThresholdRatio) {
                     completionMarkedRef.current = true;
-                    progressApi.save(
+                    persistProgress(
                         currentEpisodeRef.current.id,
                         audio.currentTime,
                         audio.duration,
@@ -221,7 +317,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const handleEnded = () => {
             setIsPlaying(false);
             if (currentEpisodeRef.current) {
-                progressApi.save(currentEpisodeRef.current.id, audio.duration, audio.duration, true);
+                persistProgress(currentEpisodeRef.current.id, audio.duration, audio.duration, true);
             }
         };
 
@@ -240,7 +336,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             audio.pause();
             audio.src = '';
         };
-    }, [updatePositionState]);
+    }, [completionThresholdRatio, persistProgress, updatePositionState]);
 
     // Save progress periodically
     useEffect(() => {
@@ -249,8 +345,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
                 if (audioRef.current && currentEpisodeRef.current) {
                     const time = audioRef.current.currentTime;
                     const dur = audioRef.current.duration;
-                    const completed = time >= dur * 0.95;
-                    progressApi.save(currentEpisodeRef.current.id, time, dur, completed);
+                    const completed = time >= dur * completionThresholdRatio;
+                    persistProgress(currentEpisodeRef.current.id, time, dur, completed);
                 }
             }, 5000);
         } else if (progressSaveInterval.current) {
@@ -262,24 +358,52 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
                 clearInterval(progressSaveInterval.current);
             }
         };
-    }, [isPlaying, currentEpisode]);
+    }, [completionThresholdRatio, currentEpisode, isPlaying, persistProgress]);
 
     // Control functions (memoized to prevent re-renders)
     const play = useCallback((episode: Episode) => {
         if (!audioRef.current) return;
         const audio = audioRef.current;
+        const playRequestId = ++playRequestIdRef.current;
 
         if (currentEpisodeRef.current?.id !== episode.id) {
-            completionMarkedRef.current = false;
-            setCurrentEpisode(episode);
-            audio.src = episode.audio_url;
-            audio.currentTime = episode.current_time || 0;
-            audio.playbackRate = playbackRateRef.current;
-            audio.play();
-            setIsPlaying(true);
-            updateMediaSession(episode);
+            const sessionId = createPlaybackSessionId();
+
+            void (async () => {
+                let startTime = episode.current_time || 0;
+
+                try {
+                    const response = await progressApi.get(episode.id);
+                    const serverProgress = response.data as ProgressResponse | null;
+
+                    if (serverProgress?.completed && typeof serverProgress.duration === 'number') {
+                        startTime = serverProgress.duration;
+                    } else if (typeof serverProgress?.current_time === 'number') {
+                        startTime = Math.max(0, serverProgress.current_time);
+                    }
+                } catch {
+                    // Fall back to the position already present in the episode row.
+                }
+
+                if (playRequestIdRef.current !== playRequestId || !audioRef.current) {
+                    return;
+                }
+
+                playbackSessionIdRef.current = sessionId;
+                completionMarkedRef.current = false;
+                setCurrentEpisode(episode);
+                audioRef.current.src = episode.audio_url;
+                audioRef.current.currentTime = Math.max(0, startTime);
+                audioRef.current.playbackRate = playbackRateRef.current;
+                void audioRef.current.play();
+                setIsPlaying(true);
+                updateMediaSession(episode);
+            })();
         } else {
-            audio.play();
+            if (!playbackSessionIdRef.current) {
+                playbackSessionIdRef.current = createPlaybackSessionId();
+            }
+            void audio.play();
             setIsPlaying(true);
             updateMediaSession(episode);
         }
@@ -302,10 +426,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             if (currentEpisodeRef.current) {
                 const time = audioRef.current.currentTime;
                 const dur = audioRef.current.duration;
-                progressApi.save(currentEpisodeRef.current.id, time, dur, false);
+                persistProgress(currentEpisodeRef.current.id, time, dur, false);
             }
         }
-    }, [updatePositionState]);
+    }, [persistProgress, updatePositionState]);
 
     const togglePlay = useCallback(() => {
         if (isPlayingRef.current) {
@@ -324,10 +448,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }, [updatePositionState]);
 
     const setPlaybackRate = useCallback((rate: number) => {
+        hasManualPlaybackRateRef.current = true;
         if (audioRef.current) {
             audioRef.current.playbackRate = rate;
             setPlaybackRateState(rate);
             updatePositionState();
+        } else {
+            setPlaybackRateState(rate);
         }
     }, [updatePositionState]);
 

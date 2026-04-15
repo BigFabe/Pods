@@ -1,24 +1,40 @@
-/* Library & Grid Layouts */
+/* ─── Podcast Grid ─── */
+
 .podcast-grid {
     display: grid;
-    gap: var(--spacing-lg);
-    padding: var(--spacing-lg);
+    gap: clamp(0.75rem, 0.6rem + 0.5vw, 1.1rem);
+    padding: 0;
 }
 
 .podcast-card {
     display: flex;
     flex-direction: column;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: var(--color-bg-card);
+    border: 1px solid var(--surface-border);
+    transition: transform var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+@supports (content-visibility: auto) {
+    .podcast-card {
+        content-visibility: auto;
+        contain-intrinsic-size: 280px;
+    }
+}
+
+.podcast-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--color-text-muted);
+    box-shadow: var(--shadow-lg);
 }
 
 .podcast-image {
     width: 100%;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: var(--radius-md);
-    background: var(--color-bg-secondary);
-    margin-bottom: var(--spacing-md);
+    background: var(--color-bg-tertiary);
     position: relative;
-    box-shadow: var(--shadow-md);
 }
 
 .podcast-image img {
@@ -28,39 +44,93 @@
 }
 
 .podcast-title {
-    font-size: 1.1rem;
-    font-weight: 600;
-    margin-bottom: 0.25rem;
+    margin: 0;
+    font-size: 0.9rem;
     line-height: 1.3;
     color: var(--color-text-primary);
+    font-family: 'Schibsted Grotesk', system-ui, sans-serif;
+    font-weight: 600;
+    margin-bottom: var(--spacing-xs);
 }
 
 .podcast-author {
-    font-size: 0.9rem;
+    font-size: 0.72rem;
     color: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
 }
 
-/* Episode List - Slim Layout */
+.podcast-info {
+    padding: var(--spacing-md);
+}
+
+/* ─── Episode List ─── */
+
 .episode-list {
     display: flex;
     flex-direction: column;
     gap: 0;
-    /* No gap, just borders */
     background: var(--color-bg-card);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--surface-border);
     border-radius: var(--radius-lg);
-    border: 1px solid rgba(128, 128, 128, 0.1);
     overflow: hidden;
-    margin-top: var(--spacing-lg);
+    box-shadow: var(--shadow-sm);
 }
+
+html.browser-firefox .episode-list {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.episode-list .section-header {
+    margin: 0;
+    padding: 0.95rem 1rem 0.75rem;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent);
+}
+
+.section-list-link {
+    border: 0;
+    background: transparent;
+    border-top: 1px solid var(--surface-border);
+    color: var(--color-accent);
+    font-family: inherit;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+    text-align: center;
+    padding: var(--spacing-md);
+    cursor: pointer;
+    transition: color var(--transition-base), background var(--transition-base);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.section-list-link:hover {
+    background: var(--color-accent-light);
+    color: var(--color-accent-hover);
+}
+
+/* ─── Episode Row ─── */
 
 .episode-row {
     display: flex;
     align-items: center;
     gap: var(--spacing-md);
-    padding: var(--spacing-md) var(--spacing-lg);
-    border-bottom: 1px solid var(--color-bg-tertiary);
+    padding: var(--spacing-md);
+    border-bottom: 1px solid var(--color-accent-light);
     transition: background var(--transition-base);
     position: relative;
+    cursor: pointer;
+}
+
+@supports (content-visibility: auto) {
+    .episode-row {
+        content-visibility: auto;
+        contain-intrinsic-size: 92px;
+    }
 }
 
 .episode-row:last-child {
@@ -73,169 +143,65 @@
 
 .episode-row.playing {
     background: var(--color-accent-light);
+    box-shadow: inset 3px 0 0 var(--color-accent);
 }
 
-.play-button-small {
-    background: none;
+.episode-card-row {
+    gap: 0.75rem;
+}
+
+/* ─── Play Buttons ─── */
+
+.play-button-small,
+.play-button-card {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--color-accent);
     border: none;
     padding: 0;
     cursor: pointer;
-    display: flex;
-    color: var(--color-text-secondary);
-    transition: all var(--transition-base);
-}
-
-.play-button-small:hover {
-    color: var(--color-accent) !important;
-}
-
-.episode-info {
-    flex: 1;
-    min-width: 0;
-    /* For truncation */
-}
-
-.episode-info-clickable {
-    cursor: pointer;
-}
-
-.episode-info-clickable:hover .episode-title {
-    color: var(--color-accent);
-}
-
-.episode-title {
-    font-size: 1rem;
-    font-weight: 500;
-    margin-bottom: var(--spacing-xs);
-    color: var(--color-text-primary);
-}
-
-.line-clamp-1 {
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.episode-meta-row {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: var(--spacing-sm);
-    font-size: 0.8rem;
-    color: var(--color-text-muted);
-}
-
-.meta-item {
-    display: flex;
-    align-items: flex-end;
-    gap: 4px;
-}
-
-.meta-dot {
-    opacity: 0.5;
-}
-
-.text-accent {
-    color: var(--color-accent);
-}
-
-.text-muted {
-    color: var(--color-text-muted);
-}
-
-.progress-bar-slim {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    height: 2px;
-    background: transparent;
-}
-
-.progress-fill {
-    height: 100%;
-    background: var(--color-accent);
-}
-
-.completed-badge {
-    color: var(--color-success);
-    font-weight: 500;
-    display: flex;
-    gap: 4px;
-    align-items: center;
-}
-
-/* Loading and Empty States */
-.loading-container {
-    display: flex;
     justify-content: center;
-    padding: var(--spacing-2xl);
+    color: var(--color-accent-contrast);
+    box-shadow: var(--shadow-sm);
+    transition: transform var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+    flex-shrink: 0;
 }
 
-.empty-state {
-    text-align: center;
-    padding: var(--spacing-2xl);
-    background: var(--color-bg-card);
-    border-radius: var(--radius-lg);
-    margin: var(--spacing-2xl) auto;
-    max-width: 600px;
-    border: 1px solid rgba(128, 128, 128, 0.1);
+.play-button-small:hover,
+.play-button-card:hover {
+    transform: scale(1.08);
+    background: var(--color-accent-hover);
+    box-shadow: var(--shadow-md);
 }
 
-.empty-icon {
-    font-size: 4rem;
-    margin-bottom: var(--spacing-lg);
-    opacity: 0.5;
+.play-button-small svg,
+.play-button-card svg {
+    width: 18px;
+    height: 18px;
 }
 
-/* Recent List Specifics */
-.recent-list {
-    margin-top: 0;
-    margin-bottom: var(--spacing-xl);
-    border: 1px solid var(--color-accent-light);
-    box-shadow: 0 0 20px rgba(99, 102, 241, 0.05);
+.play-button-small .lucide-play,
+.play-button-card .lucide-play {
+    margin-left: 2px;
 }
 
-.episode-overline {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 2px;
+.episode-row-action {
+    flex-shrink: 0;
 }
 
-.mini-podcast-art {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    object-fit: cover;
-}
-
-.podcast-name {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--color-accent);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-/* Episode Card Row - Image Focused Layout */
-.episode-card-row {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-md);
-    padding: var(--spacing-md) var(--spacing-lg);
-}
+/* ─── Episode Image ─── */
 
 .episode-image-container {
     position: relative;
     flex-shrink: 0;
-    width: 72px;
-    height: 72px;
+    width: 56px;
+    height: 56px;
     border-radius: var(--radius-md);
     overflow: hidden;
-    background: var(--color-bg-secondary);
-    box-shadow: var(--shadow-sm);
+    background: var(--color-bg-tertiary);
 }
 
 .episode-image {
@@ -247,7 +213,7 @@
 .episode-image-placeholder {
     width: 100%;
     height: 100%;
-    background: linear-gradient(135deg, var(--color-bg-tertiary), var(--color-bg-secondary));
+    background: var(--color-bg-tertiary);
 }
 
 .episode-image-progress {
@@ -255,77 +221,615 @@
     bottom: 0;
     left: 0;
     right: 0;
-    height: 4px;
-    background: rgba(0, 0, 0, 0.4);
+    height: 3px;
+    background: rgba(0, 0, 0, 0.2);
 }
 
-.episode-image-progress-fill {
+.episode-image-progress-fill,
+.progress-fill {
     height: 100%;
     background: var(--color-accent);
 }
 
-.play-button-card {
-    background: none;
-    border: none;
-    padding: 0;
+/* ─── Episode Info ─── */
+
+.episode-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.episode-info-clickable {
     cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-text-secondary);
-    transition: all var(--transition-base);
-    flex-shrink: 0;
 }
 
-.play-button-card:hover {
-    color: var(--color-accent) !important;
+.episode-info-clickable:hover .episode-title,
+.episode-title-clickable:hover {
+    color: var(--color-accent);
 }
 
+.episode-title {
+    margin: 0;
+    font-size: 0.9rem;
+    font-family: 'DM Sans', system-ui, sans-serif;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-text-primary);
+}
+
+.episode-title-clickable {
+    cursor: pointer;
+    transition: color var(--transition-base);
+}
+
+.line-clamp-1,
 .line-clamp-2 {
     display: -webkit-box;
-    -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
 
-/* Continue Listening List */
-.continue-list {
-    margin-top: 0;
-    margin-bottom: var(--spacing-lg);
-    border: 1px solid var(--color-success);
-    border-color: rgba(34, 197, 94, 0.3);
-    box-shadow: 0 0 20px rgba(34, 197, 94, 0.05);
+.line-clamp-1 { -webkit-line-clamp: 1; }
+.line-clamp-2 { -webkit-line-clamp: 2; }
+
+.podcast-name {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--color-accent);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
 }
 
-/* Animation */
-@keyframes spin {
-    from {
-        transform: rotate(0deg);
-    }
+.podcast-name-link {
+    cursor: pointer;
+    transition: opacity var(--transition-base);
+}
 
-    to {
-        transform: rotate(360deg);
-    }
+.podcast-name-link:hover {
+    opacity: 0.7;
+}
+
+.episode-meta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.25rem;
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+}
+
+.meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+}
+
+.meta-dot {
+    opacity: 0.4;
+}
+
+.text-accent {
+    color: var(--color-accent);
+}
+
+.text-muted {
+    color: var(--color-text-muted);
+}
+
+/* ─── Progress ─── */
+
+.progress-bar-slim {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: transparent;
+}
+
+.mini-progress-ring {
+    width: 48px;
+    flex-shrink: 0;
+    position: relative;
+}
+
+.completed-badge {
+    color: var(--color-success);
+    font-weight: 600;
+    display: inline-flex;
+    gap: 0.2rem;
+    align-items: center;
+}
+
+/* ─── States ─── */
+
+.loading-container {
+    display: flex;
+    justify-content: center;
+    padding: var(--spacing-2xl);
+}
+
+.list-progress-sentinel {
+    width: 100%;
+    height: 1px;
+}
+
+.list-load-more-wrap {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--spacing-md);
+}
+
+.empty-state {
+    text-align: center;
+    padding: var(--spacing-xl);
+    background: var(--color-bg-card);
+    border-radius: var(--radius-lg);
+    margin: var(--spacing-xl) auto;
+    max-width: 520px;
+    border: 1px solid var(--surface-border);
+}
+
+.empty-icon {
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+    opacity: 0.6;
+}
+
+/* ─── Recent Showcase ─── */
+
+.recent-showcase {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+}
+
+.recent-showcase-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--spacing-lg);
+    flex-wrap: wrap;
+}
+
+.recent-showcase-copy {
+    max-width: 58ch;
+}
+
+.recent-showcase-copy p {
+    margin-top: 0.45rem;
+    color: var(--color-text-muted);
+    font-size: 0.95rem;
+}
+
+.recent-showcase-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(1rem, 0.7rem + 0.9vw, 1.5rem);
+}
+
+.recent-showcase-image-loader {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0 1rem;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-bg-secondary) 82%, transparent);
+    color: var(--color-text-secondary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.recent-showcase-image-loader-spinner {
+    width: 16px;
+    height: 16px;
+    border-width: 2px;
+}
+
+html.browser-firefox .recent-showcase-image-loader {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.recent-showcase-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.recent-showcase-card.is-completed {
+    opacity: 0.82;
+}
+
+.recent-showcase-media {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: calc(var(--radius-xl) + 2px);
+    overflow: hidden;
+    background: var(--color-bg-tertiary);
+    border: 1px solid var(--surface-border);
+    box-shadow: var(--shadow-md);
+    transition: transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base);
+}
+
+html.browser-firefox .recent-showcase-media {
+    transition: box-shadow var(--transition-base), border-color var(--transition-base);
+}
+
+.recent-showcase-card:hover .recent-showcase-media,
+.recent-showcase-media:focus-within {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lg);
+    border-color: color-mix(in srgb, var(--color-accent) 22%, var(--surface-border));
+}
+
+html.browser-firefox .recent-showcase-card:hover .recent-showcase-media,
+html.browser-firefox .recent-showcase-media:focus-within {
+    transform: none;
+}
+
+.recent-showcase-card.is-completed .recent-showcase-media {
+    border-color: color-mix(in srgb, var(--color-text-muted) 28%, var(--surface-border));
+}
+
+.recent-showcase-thumbnail-button {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+    display: block;
+}
+
+.recent-showcase-thumbnail-button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0%, transparent 32%),
+        linear-gradient(180deg, transparent 36%, rgba(0, 0, 0, 0.78) 100%);
+}
+
+.recent-showcase-image,
+.recent-showcase-image-placeholder {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.recent-showcase-image-placeholder {
+    background:
+        radial-gradient(circle at top left, var(--color-accent-light), transparent 38%),
+        linear-gradient(135deg, var(--color-bg-secondary), var(--color-bg-tertiary));
+}
+
+.recent-showcase-card.is-completed .recent-showcase-image {
+    filter: grayscale(0.16) saturate(0.84);
+}
+
+.recent-showcase-duration {
+    position: absolute;
+    z-index: 1;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.recent-showcase-duration {
+    right: 0.9rem;
+    bottom: 0.9rem;
+    padding: 0.28rem 0.5rem;
+    border-radius: var(--radius-sm);
+    background: rgba(15, 15, 15, 0.8);
+    color: #fff;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.recent-showcase-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 5px;
+    z-index: 1;
+    background: rgba(0, 0, 0, 0.28);
+}
+
+.recent-showcase-progress-fill {
+    display: block;
+    height: 100%;
+    background: var(--color-error);
+}
+
+.recent-showcase-listen-later-trigger {
+    position: absolute;
+    left: 0.9rem;
+    bottom: 0.9rem;
+    z-index: 2;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(12, 12, 12, 0.78);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+    pointer-events: none;
+    transition: opacity var(--transition-base), transform var(--transition-base), background var(--transition-base);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.recent-showcase-listen-later-trigger:hover,
+.recent-showcase-listen-later-trigger:focus-visible {
+    background: rgba(12, 12, 12, 0.92);
+    color: #fff;
+}
+
+.recent-showcase-listen-later-trigger.active {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    background: color-mix(in srgb, var(--color-accent) 28%, rgba(12, 12, 12, 0.86));
+    color: #fff;
+}
+
+.recent-showcase-card:hover .recent-showcase-listen-later-trigger,
+.recent-showcase-media:focus-within .recent-showcase-listen-later-trigger,
+.recent-showcase-card.is-playing .recent-showcase-listen-later-trigger {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+html.browser-firefox .recent-showcase-duration,
+html.browser-firefox .recent-showcase-listen-later-trigger {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(12, 12, 12, 0.9);
+}
+
+.recent-showcase-info-trigger:hover {
+    background: rgba(12, 12, 12, 0.92);
+}
+
+.recent-showcase-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.recent-showcase-podcast-row {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+}
+
+.recent-showcase-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--surface-border);
+    padding: 0;
+    background: var(--color-bg-tertiary);
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+}
+
+.recent-showcase-avatar-image,
+.recent-showcase-avatar-placeholder {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+}
+
+.recent-showcase-avatar-placeholder {
+    background: linear-gradient(135deg, var(--color-bg-secondary), var(--color-bg-tertiary));
+}
+
+.recent-showcase-title-button,
+.recent-showcase-podcast-button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+}
+
+.recent-showcase-title-button {
+    width: 100%;
+}
+
+.recent-showcase-title {
+    margin: 0;
+    font-size: 1.02rem;
+    line-height: 1.35;
+}
+
+.recent-showcase-title-button:hover .recent-showcase-title {
+    color: var(--color-accent);
+}
+
+.recent-showcase-card.is-completed .recent-showcase-title {
+    color: var(--color-text-secondary);
+}
+
+.recent-showcase-podcast-button {
+    color: var(--color-text-secondary);
+    font-size: 0.84rem;
+    font-weight: 600;
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.recent-showcase-podcast-button:hover {
+    color: var(--color-accent);
+}
+
+.recent-showcase-card.is-completed .recent-showcase-podcast-button,
+.recent-showcase-card.is-completed .recent-showcase-meta,
+.recent-showcase-card.is-completed .recent-showcase-avatar {
+    opacity: 0.78;
+}
+
+.recent-showcase-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    color: var(--color-text-muted);
+    font-size: 0.76rem;
+}
+
+.recent-showcase-feed-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.85rem;
+    min-height: 52px;
+    padding-bottom: 0.2rem;
+}
+
+.recent-showcase-spinner {
+    width: 26px;
+    height: 26px;
+}
+
+/* ─── Section color strips: removed, now uniform ─── */
+
+.recent-list,
+.continue-list,
+.listen-later-list,
+.completed-list {
+    /* no colored top borders */
+}
+
+/* ─── Action Buttons ─── */
+
+.listen-later-remove,
+.listen-later-toggle,
+.reset-progress-btn {
+    color: var(--color-text-muted);
+    transition: color var(--transition-base);
+}
+
+.listen-later-remove:hover,
+.listen-later-toggle:hover,
+.reset-progress-btn:hover {
+    color: var(--color-error);
+}
+
+.listen-later-toggle.active {
+    color: var(--color-accent);
+}
+
+.listen-later-toggle.active:hover {
+    color: var(--color-accent-hover);
+}
+
+/* ─── Episode Overline ─── */
+
+.episode-overline {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 2px;
+}
+
+.mini-podcast-art {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    object-fit: cover;
 }
 
 .spin-animation {
     animation: spin 1s linear infinite;
 }
 
-/* Reset Progress Button */
-.reset-progress-btn {
-    color: var(--color-text-muted);
-    transition: color var(--transition-base);
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    min-width: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
+/* ─── Responsive ─── */
+
+@media (max-width: 768px) {
+    .recent-showcase-header {
+        align-items: stretch;
+    }
+
+    .recent-showcase-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .recent-showcase-title {
+        font-size: 0.96rem;
+    }
+
+    .recent-showcase-info-trigger {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+
+    .episode-list {
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+    }
+
+    .episode-row {
+        padding: 0.7rem 0.85rem;
+        gap: 0.6rem;
+    }
+
+    .episode-image-container {
+        width: 52px;
+        height: 52px;
+    }
+
+    .episode-title {
+        font-size: 0.85rem;
+    }
+
+    .episode-meta-row {
+        font-size: 0.68rem;
+    }
+
+    .episode-list .section-header {
+        padding: 0.8rem 0.85rem 0.65rem;
+    }
+
+    .section-list-link {
+        font-size: 0.74rem;
+    }
+
+    .empty-state {
+        margin: var(--spacing-lg) auto;
+    }
 }
 
-.reset-progress-btn:hover {
-    color: var(--color-error, #ef4444);
+@media (max-width: 1280px) {
+    .recent-showcase-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 1040px) {
+    .recent-showcase-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }

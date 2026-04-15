@@ -1,50 +1,55 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Bookmark, BookmarkCheck, RotateCcw } from 'lucide-react';
+import { X, Bookmark, BookmarkCheck, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { podcastsApi, progressApi } from '../../services/api';
+import { Episode } from '../../types/episode';
+import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
+import { getPlaybackDeviceId } from '../../utils/playbackIdentity';
+import ProgressiveImage from '../Common/ProgressiveImage';
 import './EpisodeDescriptionModal.css';
-
-interface Episode {
-    id: number;
-    title: string;
-    description?: string;
-    podcast_id?: number;
-    podcast_title?: string;
-    podcast_image?: string;
-    image_url?: string;
-    current_time?: number;
-    duration?: number;
-    progress_duration?: number;
-    completed?: boolean;
-}
 
 interface Props {
     episode: Episode;
     onClose: () => void;
     showListenLater?: boolean;
+    showEpisodeActions?: boolean;
     isInListenLater?: boolean;
     onToggleListenLater?: () => void;
     onProgressReset?: () => void;
+    onEpisodeUpdate?: (episode: Episode) => void;
 }
 
 export default function EpisodeDescriptionModal({
     episode,
     onClose,
     showListenLater = true,
+    showEpisodeActions = true,
     isInListenLater: initialIsInListenLater,
     onToggleListenLater,
-    onProgressReset
+    onProgressReset,
+    onEpisodeUpdate
 }: Props) {
     const navigate = useNavigate();
-    const episodeImage = episode.image_url || episode.podcast_image || '/icon-192.png';
+    const imageSource = episode.image_url || episode.podcast_image;
+    const episodeImage = getOptimizedImageUrl(imageSource, 320) || '/icon-192.png';
+    const episodeImagePlaceholder = getOptimizedImageUrl(imageSource, 48) || '/icon-192.png';
+    const episodeImageSrcSet = getOptimizedImageSrcSet(imageSource, [96, 192, 320]);
     const [isInListenLater, setIsInListenLater] = useState(initialIsInListenLater ?? false);
     const [isLoading, setIsLoading] = useState(initialIsInListenLater === undefined);
+    const [isCompleted, setIsCompleted] = useState(episode.completed || false);
+    const [isUpdatingProgress, setIsUpdatingProgress] = useState(false);
     const [hasProgress, setHasProgress] = useState(
         (episode.current_time && episode.current_time > 0) || episode.completed || false
     );
+    const episodeDuration = episode.progress_duration || episode.duration;
 
     // Check if episode is in listen later (only if not passed as prop)
     useEffect(() => {
+        if (!showEpisodeActions) {
+            setIsLoading(false);
+            return;
+        }
+
         if (initialIsInListenLater === undefined) {
             podcastsApi.isInListenLater(episode.id)
                 .then(res => {
@@ -55,8 +60,24 @@ export default function EpisodeDescriptionModal({
                     setIsInListenLater(false);
                     setIsLoading(false);
                 });
+            return;
         }
-    }, [episode.id, initialIsInListenLater]);
+
+        setIsLoading(false);
+    }, [episode.id, initialIsInListenLater, showEpisodeActions]);
+
+    useEffect(() => {
+        const previousOverflow = document.body.style.overflow;
+        const previousPaddingRight = document.body.style.paddingRight;
+        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+        document.body.style.overflow = 'hidden';
+        document.body.style.paddingRight = scrollbarWidth > 0 ? `${scrollbarWidth}px` : previousPaddingRight;
+
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            document.body.style.paddingRight = previousPaddingRight;
+        };
+    }, []);
 
     const handleToggleListenLater = async () => {
         if (onToggleListenLater) {
@@ -79,14 +100,55 @@ export default function EpisodeDescriptionModal({
     };
 
     const handleResetProgress = async () => {
+        if (isUpdatingProgress) {
+            return;
+        }
+
         try {
-            await progressApi.reset(episode.id);
+            setIsUpdatingProgress(true);
+            await progressApi.reset(episode.id, {
+                clientUpdatedAt: new Date().toISOString(),
+            });
             setHasProgress(false);
+            setIsCompleted(false);
+            onEpisodeUpdate?.({
+                ...episode,
+                current_time: undefined,
+                completed: false,
+            });
             if (onProgressReset) {
                 onProgressReset();
             }
         } catch (error) {
             console.error('Failed to reset progress:', error);
+        } finally {
+            setIsUpdatingProgress(false);
+        }
+    };
+
+    const handleMarkAsCompleted = async () => {
+        if (!episodeDuration || isUpdatingProgress) {
+            return;
+        }
+
+        try {
+            setIsUpdatingProgress(true);
+            await progressApi.save(episode.id, episodeDuration, episodeDuration, true, {
+                clientUpdatedAt: new Date().toISOString(),
+                deviceId: getPlaybackDeviceId(),
+            });
+            setHasProgress(true);
+            setIsCompleted(true);
+            onEpisodeUpdate?.({
+                ...episode,
+                current_time: episodeDuration,
+                progress_duration: episodeDuration,
+                completed: true,
+            });
+        } catch (error) {
+            console.error('Failed to mark episode as completed:', error);
+        } finally {
+            setIsUpdatingProgress(false);
         }
     };
 
@@ -102,17 +164,23 @@ export default function EpisodeDescriptionModal({
                 </button>
 
                 <div className="description-header">
-                    <img
+                    <ProgressiveImage
                         src={episodeImage}
+                        placeholderSrc={episodeImagePlaceholder}
                         alt={episode.title}
                         className="description-image"
+                        srcSet={episodeImageSrcSet}
+                        sizes="100px"
+                        loading="lazy"
+                        decoding="async"
+                        width={100}
+                        height={100}
                     />
                     <div className="description-meta">
                         <h3>{episode.title}</h3>
                         {episode.podcast_title && (
                             <p
-                                className="description-podcast"
-                                style={{ cursor: 'pointer' }}
+                                className="description-podcast description-podcast-link"
                                 onClick={() => {
                                     if (episode.podcast_id) {
                                         onClose();
@@ -124,36 +192,50 @@ export default function EpisodeDescriptionModal({
                             </p>
                         )}
 
-                        <div className="description-actions">
-                            {showListenLater && !isLoading && (
-                                <button
-                                    className={`btn btn-secondary listen-later-modal-btn ${isInListenLater ? 'active' : ''}`}
-                                    onClick={handleToggleListenLater}
-                                >
-                                    {isInListenLater ? (
-                                        <>
-                                            <BookmarkCheck size={18} />
-                                            <span>Gespeichert</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Bookmark size={18} />
-                                            <span>Später Hören</span>
-                                        </>
-                                    )}
-                                </button>
-                            )}
+                        {showEpisodeActions ? (
+                            <div className="description-actions">
+                                {showListenLater && !isLoading && (
+                                    <button
+                                        className={`btn btn-secondary listen-later-modal-btn ${isInListenLater ? 'active' : ''}`}
+                                        onClick={handleToggleListenLater}
+                                    >
+                                        {isInListenLater ? (
+                                            <>
+                                                <BookmarkCheck size={18} />
+                                                <span>Gespeichert</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Bookmark size={18} />
+                                                <span>Später Hören</span>
+                                            </>
+                                        )}
+                                    </button>
+                                )}
 
-                            {hasProgress && (
-                                <button
-                                    className="btn btn-secondary reset-progress-modal-btn"
-                                    onClick={handleResetProgress}
-                                >
-                                    <RotateCcw size={18} />
-                                    <span>Zurücksetzen</span>
-                                </button>
-                            )}
-                        </div>
+                                {!isCompleted && episodeDuration ? (
+                                    <button
+                                        className="btn btn-secondary mark-completed-modal-btn"
+                                        onClick={handleMarkAsCompleted}
+                                        disabled={isUpdatingProgress}
+                                    >
+                                        <CheckCircle2 size={18} />
+                                        <span>Als gehört markieren</span>
+                                    </button>
+                                ) : null}
+
+                                {hasProgress && (
+                                    <button
+                                        className="btn btn-secondary reset-progress-modal-btn"
+                                        onClick={handleResetProgress}
+                                        disabled={isUpdatingProgress}
+                                    >
+                                        <RotateCcw size={18} />
+                                        <span>Zurücksetzen</span>
+                                    </button>
+                                )}
+                            </div>
+                        ) : null}
                     </div>
                 </div>
 

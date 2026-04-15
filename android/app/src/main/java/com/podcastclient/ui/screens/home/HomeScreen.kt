@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 
@@ -16,13 +18,13 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeItem
-import com.podcastclient.ui.components.MiniPlayer
+import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import com.podcastclient.ui.components.PodcastGridItem
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,11 +43,13 @@ fun HomeScreen(
     playbackController: PlaybackController
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val playbackState by playbackController.playbackState.collectAsState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val currentEpisode by playbackController.currentEpisode.collectAsState()
+    val isPlaying by playbackController.isPlaying.collectAsState()
+    val hasActiveEpisode = currentEpisode != null
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val podcastRows = remember(uiState.podcasts) { uiState.podcasts.chunked(3) }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
                 title = { Text("Podcasts") },
@@ -68,19 +72,16 @@ fun HomeScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onAddPodcastClick,
-                modifier = Modifier.padding(bottom = if (playbackState.currentEpisode != null) 72.dp else 0.dp)
+                modifier = Modifier.padding(bottom = if (hasActiveEpisode) 72.dp else 0.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Add Podcast")
             }
         },
         bottomBar = {
-            if (playbackState.currentEpisode != null) {
-                MiniPlayer(
-                    playbackState = playbackState,
-                    onPlayPauseClick = { playbackController.togglePlayPause() },
-                    onClick = onMiniPlayerClick
-                )
-            }
+            PlaybackMiniPlayerBar(
+                playbackController = playbackController,
+                onMiniPlayerClick = onMiniPlayerClick
+            )
         }
     ) { paddingValues ->
         PullToRefreshBox(
@@ -91,7 +92,9 @@ fun HomeScreen(
                 .padding(paddingValues)
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(bottom = 80.dp)
             ) {
                 // Continue Listening Section
@@ -107,12 +110,12 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(uiState.continueListening) { episode ->
+                        items(uiState.continueListening, key = { it.id }) { episode ->
                             EpisodeItem(
                                 episode = episode,
-                                isPlaying = playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying,
+                                isPlaying = currentEpisode?.id == episode.id && isPlaying,
                                 onPlayClick = {
-                                    if (playbackState.currentEpisode?.id == episode.id) {
+                                    if (currentEpisode?.id == episode.id) {
                                         playbackController.togglePlayPause()
                                     } else {
                                         playbackController.playEpisode(
@@ -125,8 +128,12 @@ fun HomeScreen(
                                     onEpisodeClick(episode.id)
                                 },
                                 onAddToListenLater = { viewModel.addToListenLater(episode.id) },
-                                onShowDescription = {
-                                    onEpisodeClick(episode.id)
+                                onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
+                                onMarkAsDone = {
+                                    viewModel.markAsDone(
+                                        episode.id,
+                                        episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
+                                    )
                                 },
                                 onResetProgress = { viewModel.resetProgress(episode.id) },
                                 modifier = Modifier.width(300.dp)
@@ -137,11 +144,61 @@ fun HomeScreen(
             }
 
             // Recent Episodes Section
-            if (uiState.recentEpisodes.isNotEmpty()) {
+            if (uiState.isRecentEpisodesLoading || uiState.recentEpisodes.isNotEmpty()) {
                 item {
                     SectionHeader(
                         title = "Recent Episodes",
-                        onSeeAllClick = onRecentsClick
+                        onSeeAllClick = if (uiState.recentEpisodes.isNotEmpty()) onRecentsClick else null
+                    )
+                }
+                item {
+                    if (uiState.isRecentEpisodesLoading && uiState.recentEpisodes.isEmpty()) {
+                        RecentEpisodesPlaceholderRow()
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(uiState.recentEpisodes, key = { it.id }) { episode ->
+                                EpisodeItem(
+                                    episode = episode,
+                                    isPlaying = currentEpisode?.id == episode.id && isPlaying,
+                                    onPlayClick = {
+                                        if (currentEpisode?.id == episode.id) {
+                                            playbackController.togglePlayPause()
+                                        } else {
+                                            playbackController.playEpisode(
+                                                episode,
+                                                ((episode.currentTime ?: 0.0) * 1000).toLong()
+                                            )
+                                        }
+                                    },
+                                    onItemClick = {
+                                        onEpisodeClick(episode.id)
+                                    },
+                                    onAddToListenLater = { viewModel.addToListenLater(episode.id) },
+                                    onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
+                                    onMarkAsDone = {
+                                        viewModel.markAsDone(
+                                            episode.id,
+                                            episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
+                                        )
+                                    },
+                                    onResetProgress = { viewModel.resetProgress(episode.id) },
+                                    modifier = Modifier.width(300.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Listen Later Section
+            if (uiState.listenLater.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = "Listen Later",
+                        onSeeAllClick = onListenLaterClick
                     )
                 }
                 item {
@@ -149,12 +206,12 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(uiState.recentEpisodes) { episode ->
+                        items(uiState.listenLater, key = { it.id }) { episode ->
                             EpisodeItem(
                                 episode = episode,
-                                isPlaying = playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying,
+                                isPlaying = currentEpisode?.id == episode.id && isPlaying,
                                 onPlayClick = {
-                                    if (playbackState.currentEpisode?.id == episode.id) {
+                                    if (currentEpisode?.id == episode.id) {
                                         playbackController.togglePlayPause()
                                     } else {
                                         playbackController.playEpisode(
@@ -167,8 +224,12 @@ fun HomeScreen(
                                     onEpisodeClick(episode.id)
                                 },
                                 onAddToListenLater = { viewModel.addToListenLater(episode.id) },
-                                onShowDescription = {
-                                    onEpisodeClick(episode.id)
+                                onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
+                                onMarkAsDone = {
+                                    viewModel.markAsDone(
+                                        episode.id,
+                                        episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
+                                    )
                                 },
                                 onResetProgress = { viewModel.resetProgress(episode.id) },
                                 modifier = Modifier.width(300.dp)
@@ -210,8 +271,10 @@ fun HomeScreen(
                 }
             } else {
                 // Podcast grid items - chunked into rows of 3 for proper lazy loading
-                val podcastRows = uiState.podcasts.chunked(3)
-                items(podcastRows) { rowPodcasts ->
+                itemsIndexed(
+                    items = podcastRows,
+                    key = { _, rowPodcasts -> rowPodcasts.first().id }
+                ) { _, rowPodcasts ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -237,6 +300,89 @@ fun HomeScreen(
                 }
             }
             }
+        }
+    }
+}
+
+@Composable
+private fun RecentEpisodesPlaceholderRow() {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(3) {
+            EpisodeItemPlaceholder(modifier = Modifier.width(300.dp))
+        }
+    }
+}
+
+@Composable
+private fun EpisodeItemPlaceholder(
+    modifier: Modifier = Modifier
+) {
+    val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(placeholderColor)
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .height(16.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(placeholderColor)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.55f)
+                        .height(12.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(placeholderColor)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.4f)
+                        .height(10.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(placeholderColor)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(placeholderColor)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(placeholderColor)
+            )
         }
     }
 }

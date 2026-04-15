@@ -12,8 +12,10 @@ data class Episode(
     val pubDate: String?,
     val currentTime: Double? = null,
     val completed: Boolean = false,
+    val inListenLater: Boolean = false,
     val podcastTitle: String? = null,
-    val podcastImageUrl: String? = null
+    val podcastImageUrl: String? = null,
+    val chapters: List<EpisodeChapter> = emptyList()
 ) {
     val displayImageUrl: String?
         get() = imageUrl ?: podcastImageUrl

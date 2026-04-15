@@ -1,35 +1,16 @@
-import { useEffect, useState } from 'react';
-import { podcastsApi } from '../../services/api';
 import { useNavigate } from 'react-router-dom';
+import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
+import ProgressiveImage from '../Common/ProgressiveImage';
+import type { PodcastSummary } from '../../types/podcast';
 import './Library.css';
 
-interface Podcast {
-    id: number;
-    title: string;
-    description: string;
-    image_url: string;
-    author: string;
-}
+type PodcastGridProps = {
+    podcasts: PodcastSummary[];
+    loading: boolean;
+};
 
-export default function PodcastGrid() {
-    const [podcasts, setPodcasts] = useState<Podcast[]>([]);
-    const [loading, setLoading] = useState(true);
+export default function PodcastGrid({ podcasts, loading }: PodcastGridProps) {
     const navigate = useNavigate();
-
-    useEffect(() => {
-        loadPodcasts();
-    }, []);
-
-    const loadPodcasts = async () => {
-        try {
-            const response = await podcastsApi.getAll();
-            setPodcasts(response.data);
-        } catch (error) {
-            console.error('Failed to load podcasts:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const handlePodcastClick = (podcastId: number) => {
         navigate(`/podcast/${podcastId}`);
@@ -57,22 +38,39 @@ export default function PodcastGrid() {
     }
 
     return (
-        <div className="podcast-grid grid grid-3">
-            {podcasts.map((podcast) => (
-                <div
-                    key={podcast.id}
-                    className="podcast-card card card-interactive fade-in"
-                    onClick={() => handlePodcastClick(podcast.id)}
-                >
-                    <div className="podcast-image">
-                        <img src={podcast.image_url} alt={podcast.title} />
+        <div className="podcast-grid grid grid-3 section-reveal section-delay-3">
+            {podcasts.map((podcast) => {
+                const artworkSrc = getOptimizedImageUrl(podcast.image_url, 320) || '/icon-192.png';
+                const artworkPlaceholder = getOptimizedImageUrl(podcast.image_url, 48) || '/icon-192.png';
+                const artworkSrcSet = getOptimizedImageSrcSet(podcast.image_url, [160, 240, 320, 480]);
+
+                return (
+                    <div
+                        key={podcast.id}
+                        className="podcast-card card card-interactive"
+                        onClick={() => handlePodcastClick(podcast.id)}
+                    >
+                        <div className="podcast-image">
+                            <ProgressiveImage
+                                src={artworkSrc}
+                                placeholderSrc={artworkPlaceholder}
+                                srcSet={artworkSrcSet}
+                                sizes="(max-width: 768px) calc(50vw - 2rem), (max-width: 1100px) calc(33vw - 2rem), 220px"
+                                alt={podcast.title}
+                                loading="lazy"
+                                decoding="async"
+                                fetchPriority="low"
+                                width={320}
+                                height={320}
+                            />
+                        </div>
+                        <div className="podcast-info">
+                            <h3 className="podcast-title">{podcast.title}</h3>
+                            <p className="podcast-author">{podcast.author}</p>
+                        </div>
                     </div>
-                    <div className="podcast-info">
-                        <h3 className="podcast-title">{podcast.title}</h3>
-                        <p className="podcast-author">{podcast.author}</p>
-                    </div>
-                </div>
-            ))}
+                );
+            })}
         </div>
     );
 }

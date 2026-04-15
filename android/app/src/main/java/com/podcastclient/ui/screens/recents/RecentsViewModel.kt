@@ -45,7 +45,7 @@ class RecentsViewModel @Inject constructor(
 
     private fun loadEpisodes() {
         viewModelScope.launch {
-            podcastRepository.getRecentEpisodes(50)
+            podcastRepository.getRecentEpisodes(200)
                 .catch { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
                 .collect { episodes ->
                     _uiState.update { it.copy(episodes = episodes, isLoading = false) }
@@ -63,10 +63,30 @@ class RecentsViewModel @Inject constructor(
         }
     }
 
+    fun removeFromListenLater(episodeId: Int) {
+        viewModelScope.launch {
+            try {
+                podcastRepository.removeFromListenLater(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
     fun resetProgress(episodeId: Int) {
         viewModelScope.launch {
             try {
                 progressRepository.resetProgress(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun markAsDone(episodeId: Int, durationSeconds: Double) {
+        viewModelScope.launch {
+            try {
+                progressRepository.markAsCompleted(episodeId, durationSeconds)
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = e.message) }
             }

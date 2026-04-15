@@ -33,12 +33,13 @@ object NetworkModule {
         dynamicBaseUrlInterceptor: DynamicBaseUrlInterceptor
     ): OkHttpClient {
         return OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.MINUTES)  // Full sync can be 50+ MB
+            .writeTimeout(60, TimeUnit.SECONDS)
             .addInterceptor(dynamicBaseUrlInterceptor)
             .addInterceptor(HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
+                // Don't log body - full sync responses can be 50+ MB
+                level = HttpLoggingInterceptor.Level.HEADERS
             })
             .build()
     }

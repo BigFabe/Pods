@@ -9,6 +9,7 @@ import com.podcastclient.data.local.dao.EpisodeDao
 import com.podcastclient.data.local.dao.ListenLaterDao
 import com.podcastclient.data.local.dao.PodcastDao
 import com.podcastclient.data.local.dao.ProgressDao
+import com.podcastclient.data.local.dao.SyncOutboxDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -45,4 +46,7 @@ object AppModule {
 
     @Provides
     fun provideListenLaterDao(database: PodcastDatabase): ListenLaterDao = database.listenLaterDao()
+
+    @Provides
+    fun provideSyncOutboxDao(database: PodcastDatabase): SyncOutboxDao = database.syncOutboxDao()
 }

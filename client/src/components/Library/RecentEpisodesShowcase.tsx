@@ -1,0 +1,449 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Calendar, Clock } from 'lucide-react';
+import { podcastsApi } from '../../services/api';
+import { usePlayerControls, usePlayerState } from '../../contexts/PlayerContext';
+import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
+import { Episode } from '../../types/episode';
+import { formatDuration, formatRelativeDate, getProgress } from '../../utils/formatting';
+import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
+import ProgressiveImage from '../Common/ProgressiveImage';
+import EpisodeDescriptionModal from './EpisodeDescriptionModal';
+import ListenLaterToggleButton from './ListenLaterToggleButton';
+import './Library.css';
+
+const SHOWCASE_PAGE_SIZE = 30;
+const SHOWCASE_PREFILL_VIEWPORTS = 1.1;
+
+function getCoverImageKey(episode: Episode) {
+    return `cover:${episode.id}:${episode.image_url || episode.podcast_image || 'missing'}`;
+}
+
+function getAvatarImageKey(episode: Episode) {
+    return `avatar:${episode.id}:${episode.podcast_image || episode.image_url || 'missing'}`;
+}
+
+function dedupeEpisodes(inputEpisodes: Episode[]) {
+    const seenIds = new Set<number>();
+
+    return inputEpisodes.filter((episode) => {
+        if (seenIds.has(episode.id)) {
+            return false;
+        }
+
+        seenIds.add(episode.id);
+        return true;
+    });
+}
+
+function appendUniqueEpisodes(currentEpisodes: Episode[], nextEpisodes: Episode[]) {
+    const seenIds = new Set(currentEpisodes.map((episode) => episode.id));
+
+    return [
+        ...currentEpisodes,
+        ...nextEpisodes.filter((episode) => !seenIds.has(episode.id)),
+    ];
+}
+
+export default function RecentEpisodesShowcase() {
+    const [episodes, setEpisodes] = useState<Episode[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [hasMoreEpisodes, setHasMoreEpisodes] = useState(true);
+    const [nextOffset, setNextOffset] = useState(0);
+    const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+    const [trackedEpisodeCount, setTrackedEpisodeCount] = useState(0);
+    const [imageStatuses, setImageStatuses] = useState<Record<string, 'loading' | 'loaded' | 'error'>>({});
+    const { currentEpisode } = usePlayerState();
+    const { play } = usePlayerControls();
+    const navigate = useNavigate();
+    const sentinelRef = useRef<HTMLDivElement | null>(null);
+    const gridRef = useRef<HTMLDivElement | null>(null);
+    const episodeIdsRef = useRef<Set<number>>(new Set());
+
+    useEffect(() => {
+        episodeIdsRef.current = new Set(episodes.map((episode) => episode.id));
+    }, [episodes]);
+
+    const loadInitialEpisodes = useCallback(() => {
+        setLoading(true);
+        setImageStatuses({});
+
+        podcastsApi.getRecent(SHOWCASE_PAGE_SIZE, 0)
+            .then((response) => {
+                setEpisodes(dedupeEpisodes(response.data));
+                setHasMoreEpisodes(response.data.length === SHOWCASE_PAGE_SIZE);
+                setNextOffset(response.data.length);
+            })
+            .catch((error) => console.error('Failed to load recent episodes showcase:', error))
+            .finally(() => setLoading(false));
+    }, []);
+
+    const loadMoreEpisodes = useCallback(() => {
+        if (loading || loadingMore || !hasMoreEpisodes) {
+            return;
+        }
+
+        setLoadingMore(true);
+
+        const offset = nextOffset;
+
+        podcastsApi.getRecent(SHOWCASE_PAGE_SIZE, offset)
+            .then((response) => {
+                const uniqueEpisodes = response.data.filter((episode: Episode) => !episodeIdsRef.current.has(episode.id));
+
+                if (uniqueEpisodes.length > 0) {
+                    setEpisodes((prev) => appendUniqueEpisodes(prev, uniqueEpisodes));
+                }
+
+                setHasMoreEpisodes(response.data.length === SHOWCASE_PAGE_SIZE && uniqueEpisodes.length > 0);
+                setNextOffset(offset + response.data.length);
+            })
+            .catch((error) => console.error('Failed to load more recent episodes:', error))
+            .finally(() => setLoadingMore(false));
+    }, [hasMoreEpisodes, loading, loadingMore, nextOffset]);
+
+    const refreshEpisodes = useCallback(() => {
+        const loadedOffset = Math.max(nextOffset, SHOWCASE_PAGE_SIZE);
+
+        podcastsApi.getRecent(loadedOffset + 1, 0)
+            .then((response) => {
+                const refreshedEpisodes = dedupeEpisodes(response.data);
+                const targetCount = Math.max(episodes.length, Math.min(refreshedEpisodes.length, SHOWCASE_PAGE_SIZE));
+
+                setEpisodes(refreshedEpisodes.slice(0, targetCount));
+                setHasMoreEpisodes(response.data.length > loadedOffset);
+                setNextOffset(loadedOffset);
+            })
+            .catch((error) => console.error('Failed to refresh recent episodes showcase:', error));
+    }, [episodes.length, nextOffset]);
+
+    const updateTrackedEpisodeCount = useCallback(() => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+
+        const grid = gridRef.current;
+        if (!grid) {
+            return;
+        }
+
+        const gridStyles = window.getComputedStyle(grid);
+        const columns = gridStyles.gridTemplateColumns
+            .split(' ')
+            .map((value) => value.trim())
+            .filter(Boolean)
+            .length || 1;
+
+        const firstCard = grid.querySelector<HTMLElement>('.recent-showcase-card');
+        if (!firstCard) {
+            setTrackedEpisodeCount(Math.min(episodes.length, columns));
+            return;
+        }
+
+        const rowGap = Number.parseFloat(gridStyles.rowGap || '0') || 0;
+        const cardHeight = firstCard.getBoundingClientRect().height + rowGap;
+        if (cardHeight <= 0) {
+            setTrackedEpisodeCount(Math.min(episodes.length, columns * 2));
+            return;
+        }
+
+        const rowsInView = Math.max(1, Math.ceil(window.innerHeight / cardHeight));
+        const bufferedRows = rowsInView + 1;
+        setTrackedEpisodeCount(Math.min(episodes.length, columns * bufferedRows));
+    }, [episodes.length]);
+
+    useEffect(() => {
+        loadInitialEpisodes();
+    }, [loadInitialEpisodes]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+
+        let frameId = window.requestAnimationFrame(updateTrackedEpisodeCount);
+
+        const handleViewportChange = () => {
+            window.cancelAnimationFrame(frameId);
+            frameId = window.requestAnimationFrame(updateTrackedEpisodeCount);
+        };
+
+        const resizeObserver = typeof ResizeObserver === 'undefined'
+            ? null
+            : new ResizeObserver(handleViewportChange);
+
+        if (gridRef.current) {
+            resizeObserver?.observe(gridRef.current);
+        }
+
+        window.addEventListener('resize', handleViewportChange);
+
+        return () => {
+            window.cancelAnimationFrame(frameId);
+            window.removeEventListener('resize', handleViewportChange);
+            resizeObserver?.disconnect();
+        };
+    }, [episodes.length, updateTrackedEpisodeCount]);
+
+    useEffect(() => {
+        if (!hasMoreEpisodes) {
+            return;
+        }
+
+        const node = sentinelRef.current;
+        if (!node || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+            return;
+        }
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    loadMoreEpisodes();
+                }
+            },
+            { rootMargin: '320px 0px' }
+        );
+
+        observer.observe(node);
+
+        return () => {
+            observer.disconnect();
+        };
+    }, [hasMoreEpisodes, loadMoreEpisodes]);
+
+    useEffect(() => {
+        if (loading || loadingMore || !hasMoreEpisodes || typeof window === 'undefined') {
+            return;
+        }
+
+        const node = sentinelRef.current;
+        if (!node) {
+            return;
+        }
+
+        const sentinelTop = node.getBoundingClientRect().top;
+        const prefillThreshold = window.innerHeight * SHOWCASE_PREFILL_VIEWPORTS;
+
+        if (sentinelTop <= prefillThreshold) {
+            loadMoreEpisodes();
+        }
+    }, [episodes.length, hasMoreEpisodes, loadMoreEpisodes, loading, loadingMore]);
+
+    useRefreshOnFocus(refreshEpisodes, { enabled: !loading && !loadingMore, enablePolling: false });
+
+    const handlePlay = useCallback((episode: Episode) => {
+        play(episode);
+    }, [play]);
+
+    const handleEpisodeUpdate = useCallback((updatedEpisode: Episode) => {
+        setEpisodes((prev) => prev.map((episode) =>
+            episode.id === updatedEpisode.id ? { ...episode, ...updatedEpisode } : episode
+        ));
+        setSelectedEpisode(updatedEpisode);
+    }, []);
+
+    const handleImageStatusChange = useCallback((imageKey: string, status: 'loading' | 'loaded' | 'error') => {
+        setImageStatuses((prev) => prev[imageKey] === status ? prev : {
+            ...prev,
+            [imageKey]: status,
+        });
+    }, []);
+
+    if (loading) {
+        return (
+            <div className="loading-container section-reveal">
+                <div className="spinner"></div>
+            </div>
+        );
+    }
+
+    if (episodes.length === 0) {
+        return null;
+    }
+
+    const trackedEpisodes = episodes.slice(0, trackedEpisodeCount);
+    const trackedImageKeys = trackedEpisodes.flatMap((episode) => {
+        const keys: string[] = [];
+
+        if (episode.image_url || episode.podcast_image) {
+            keys.push(getCoverImageKey(episode));
+        }
+
+        if (episode.podcast_image || episode.image_url) {
+            keys.push(getAvatarImageKey(episode));
+        }
+
+        return keys;
+    });
+    const pendingTrackedImageCount = trackedImageKeys.filter((key) => {
+        const status = imageStatuses[key];
+        return status !== 'loaded' && status !== 'error';
+    }).length;
+    const showImageLoader = trackedImageKeys.length > 0 && pendingTrackedImageCount > 0;
+
+    return (
+        <>
+            <section className="recent-showcase section-reveal">
+                {showImageLoader && (
+                    <div className="recent-showcase-image-loader" role="status" aria-live="polite">
+                        <div className="spinner recent-showcase-image-loader-spinner" aria-hidden="true"></div>
+                        <span>
+                            Bilder laden ({trackedImageKeys.length - pendingTrackedImageCount}/{trackedImageKeys.length})
+                        </span>
+                    </div>
+                )}
+
+                <div className="recent-showcase-grid" ref={gridRef}>
+                    {episodes.map((episode, index) => {
+                        const duration = episode.progress_duration || episode.duration;
+                        const progress = getProgress(episode.current_time, duration);
+                        const isCompleted = Boolean(episode.completed);
+                        const displayProgress = isCompleted ? 100 : progress;
+                        const coverSource = episode.image_url || episode.podcast_image;
+                        const coverImage = getOptimizedImageUrl(coverSource, 640);
+                        const coverPlaceholder = getOptimizedImageUrl(coverSource, 64);
+                        const coverImageSrcSet = getOptimizedImageSrcSet(coverSource, [320, 480, 640, 768]);
+                        const avatarSource = episode.podcast_image || episode.image_url;
+                        const avatarImage = getOptimizedImageUrl(avatarSource, 96);
+                        const avatarImageSrcSet = getOptimizedImageSrcSet(avatarSource, [48, 96]);
+                        const shouldPrioritizeImage = index < trackedEpisodeCount;
+
+                        return (
+                            <article
+                                key={episode.id}
+                                className={`recent-showcase-card ${currentEpisode?.id === episode.id ? 'is-playing' : ''} ${isCompleted ? 'is-completed' : ''}`}
+                            >
+                                <div className="recent-showcase-media">
+                                    <button
+                                        type="button"
+                                        className="recent-showcase-thumbnail-button"
+                                        onClick={() => handlePlay(episode)}
+                                        aria-label={`${episode.title} abspielen`}
+                                    >
+                                        {coverImage ? (
+                                            <ProgressiveImage
+                                                src={coverImage}
+                                                placeholderSrc={coverPlaceholder}
+                                                alt=""
+                                                className="recent-showcase-image"
+                                                srcSet={coverImageSrcSet}
+                                                sizes="(max-width: 768px) calc(100vw - 2rem), (max-width: 1040px) calc(50vw - 2rem), (max-width: 1280px) calc(33vw - 2rem), 25vw"
+                                                loading={shouldPrioritizeImage ? 'eager' : 'lazy'}
+                                                decoding="async"
+                                                fetchPriority={index < 2 ? 'high' : shouldPrioritizeImage ? 'auto' : 'low'}
+                                                onStatusChange={(status) => handleImageStatusChange(getCoverImageKey(episode), status)}
+                                                width={640}
+                                                height={640}
+                                            />
+                                        ) : (
+                                            <div className="recent-showcase-image recent-showcase-image-placeholder" />
+                                        )}
+                                        <span className="recent-showcase-duration">{formatDuration(duration)}</span>
+
+                                        {displayProgress > 0 && (
+                                            <span className="recent-showcase-progress" aria-hidden="true">
+                                                <span
+                                                    className="recent-showcase-progress-fill"
+                                                    style={{ width: `${displayProgress}%` }}
+                                                />
+                                            </span>
+                                        )}
+                                    </button>
+
+                                    <ListenLaterToggleButton
+                                        episodeId={episode.id}
+                                        initialIsInListenLater={Boolean(episode.listen_later_added)}
+                                        className="recent-showcase-listen-later-trigger"
+                                    />
+                                </div>
+
+                                <div className="recent-showcase-details">
+                                    <button
+                                        type="button"
+                                        className="recent-showcase-title-button"
+                                        onClick={() => setSelectedEpisode(episode)}
+                                    >
+                                        <h3 className="recent-showcase-title line-clamp-2">{episode.title}</h3>
+                                    </button>
+
+                                    <div className="recent-showcase-podcast-row">
+                                        <button
+                                            type="button"
+                                            className="recent-showcase-avatar"
+                                            onClick={() => episode.podcast_id && navigate(`/podcast/${episode.podcast_id}`)}
+                                            aria-label={`${episode.podcast_title || 'Podcast'} oeffnen`}
+                                        >
+                                            {avatarImage ? (
+                                                <ProgressiveImage
+                                                    src={avatarImage}
+                                                    alt=""
+                                                    className="recent-showcase-avatar-image"
+                                                    srcSet={avatarImageSrcSet}
+                                                    sizes="44px"
+                                                    loading={shouldPrioritizeImage ? 'eager' : 'lazy'}
+                                                    decoding="async"
+                                                    fetchPriority={shouldPrioritizeImage ? 'auto' : 'low'}
+                                                    onStatusChange={(status) => handleImageStatusChange(getAvatarImageKey(episode), status)}
+                                                    width={96}
+                                                    height={96}
+                                                />
+                                            ) : (
+                                                <span className="recent-showcase-avatar-placeholder" aria-hidden="true" />
+                                            )}
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            className="recent-showcase-podcast-button"
+                                            onClick={() => episode.podcast_id && navigate(`/podcast/${episode.podcast_id}`)}
+                                        >
+                                            {episode.podcast_title || 'Podcast'}
+                                        </button>
+                                    </div>
+
+                                    <div className="recent-showcase-meta">
+                                        <span className="meta-item flex-center">
+                                            <Calendar size={12} /> {formatRelativeDate(episode.pub_date)}
+                                        </span>
+                                        <span className="meta-dot">•</span>
+                                        <span className="meta-item flex-center">
+                                            <Clock size={12} /> {formatDuration(duration)}
+                                        </span>
+                                    </div>
+                                </div>
+                            </article>
+                        );
+                    })}
+                </div>
+
+                {hasMoreEpisodes && <div className="list-progress-sentinel" ref={sentinelRef} aria-hidden="true" />}
+
+                {(loadingMore || hasMoreEpisodes) && (
+                    <div className="recent-showcase-feed-state">
+                        {loadingMore && <div className="spinner recent-showcase-spinner" aria-hidden="true" />}
+
+                        {hasMoreEpisodes && (
+                            <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={loadMoreEpisodes}
+                                disabled={loadingMore}
+                            >
+                                {loadingMore ? 'Lade weitere Folgen...' : 'Mehr Folgen laden'}
+                            </button>
+                        )}
+                    </div>
+                )}
+            </section>
+
+            {selectedEpisode && (
+                <EpisodeDescriptionModal
+                    episode={selectedEpisode}
+                    onClose={() => setSelectedEpisode(null)}
+                    onEpisodeUpdate={handleEpisodeUpdate}
+                />
+            )}
+        </>
+    );
+}

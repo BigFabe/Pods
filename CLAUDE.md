@@ -37,7 +37,7 @@ docker-compose down      # Stop services
 ## Architecture
 
 ### Tech Stack
-- **Frontend:** React 18 + TypeScript + Vite + PWA (vite-plugin-pwa)
+- **Frontend:** React 18 + TypeScript + Vite
 - **Backend:** Express + TypeScript + better-sqlite3
 - **Auth:** JWT tokens with bcrypt (present but not actively used)
 
@@ -89,7 +89,6 @@ server/src/
 - Media Session API for lock screen controls and background playback
 - ThemeContext handles light/dark mode switching
 - Vite proxies `/api/*` to backend in development
-- PWA with Workbox caching: NetworkFirst for API, CacheFirst for audio/images
 
 ### Backend Patterns
 - Sync SQLite operations with better-sqlite3 (dbRun, dbGet, dbAll helpers)

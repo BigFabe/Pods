@@ -1,52 +1,152 @@
 import { dbAll, dbRun, dbInsertEpisodesBatch } from '../db/database';
 import { parsePodcastFeed } from './feedParser';
+import {
+    recordEpisodeDeletion,
+    recordListenLaterDeletion,
+    recordProgressDeletion,
+} from './syncState';
+import { deleteEpisodesByIds, upsertEpisodesByPodcastId } from './episodeSearch';
+import { getMemoryUsageSnapshot, logError, logInfo } from './serverLogger';
 
 const REFRESH_INTERVAL = 60 * 60 * 1000; // 1 hour in milliseconds
 
 export async function refreshAllPodcasts() {
-    console.log('[Auto-Refresh] Starting podcast refresh...');
+    const startedAt = Date.now();
+    const memoryBefore = getMemoryUsageSnapshot();
 
     const podcasts: any[] = dbAll('SELECT id, feed_url, title FROM podcasts');
 
+    logInfo('auto_refresh_started', {
+        podcastCount: podcasts.length,
+        memoryBefore,
+    });
+
     if (podcasts.length === 0) {
-        console.log('[Auto-Refresh] No podcasts to refresh');
+        logInfo('auto_refresh_skipped', {
+            reason: 'no_podcasts',
+            durationMs: Date.now() - startedAt,
+        });
         return;
     }
 
-    console.log(`[Auto-Refresh] Refreshing ${podcasts.length} podcast(s)...`);
-
     // Process podcasts concurrently (but with a limit to avoid overwhelming)
     const results = await Promise.allSettled(
-        podcasts.map(podcast => refreshPodcast(podcast.id, podcast.feed_url, podcast.title))
+        podcasts.map(podcast => refreshPodcastById(podcast.id, podcast.feed_url, podcast.title))
     );
+
+    results.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+            return;
+        }
+
+        const podcast = podcasts[index];
+        logError('auto_refresh_podcast_failed', result.reason, {
+            podcastId: podcast?.id ?? null,
+            title: podcast?.title ?? null,
+            feedUrl: podcast?.feed_url ?? null,
+        });
+    });
 
     const succeeded = results.filter(r => r.status === 'fulfilled').length;
     const failed = results.filter(r => r.status === 'rejected').length;
 
-    console.log(`[Auto-Refresh] Completed: ${succeeded} succeeded, ${failed} failed`);
+    logInfo('auto_refresh_completed', {
+        podcastCount: podcasts.length,
+        succeeded,
+        failed,
+        durationMs: Date.now() - startedAt,
+        memoryBefore,
+        memoryAfter: getMemoryUsageSnapshot(),
+    });
 }
 
-async function refreshPodcast(podcastId: number, feedUrl: string, title: string): Promise<void> {
-    const feedData = await parsePodcastFeed(feedUrl);
+export async function refreshPodcastById(
+    podcastId: number,
+    feedUrl: string,
+    title: string
+): Promise<{ insertedCount: number; removedCount: number }> {
+    const startedAt = Date.now();
 
-    // Update podcast info
-    dbRun(
-        'UPDATE podcasts SET title = ?, description = ?, image_url = ?, author = ?, last_updated = CURRENT_TIMESTAMP WHERE id = ?',
-        [feedData.title, feedData.description, feedData.image, feedData.author, podcastId]
-    );
+    try {
+        const feedData = await parsePodcastFeed(feedUrl);
+        const updatedAt = new Date().toISOString();
 
-    // Batch insert new episodes (includes image_url)
-    const insertedCount = dbInsertEpisodesBatch(podcastId, feedData.episodes);
+        const existingEpisodes = dbAll(
+            'SELECT id, guid FROM episodes WHERE podcast_id = ?',
+            [podcastId]
+        ) as Array<{ id: number; guid: string }>;
+        const currentGuids = new Set(feedData.episodes.map(episode => episode.guid));
+        const episodeIdsToDelete = existingEpisodes
+            .filter(episode => !currentGuids.has(episode.guid))
+            .map(episode => episode.id);
 
-    if (insertedCount > 0) {
-        console.log(`[Auto-Refresh] ✓ ${title}: ${insertedCount} new episode(s)`);
-    } else {
-        console.log(`[Auto-Refresh] ✓ ${title}: up to date`);
+        dbRun(
+            'UPDATE podcasts SET title = ?, description = ?, image_url = ?, author = ?, last_updated = ? WHERE id = ?',
+            [feedData.title, feedData.description, feedData.image, feedData.author, updatedAt, podcastId]
+        );
+
+        if (episodeIdsToDelete.length > 0) {
+            episodeIdsToDelete.forEach((episodeId) => {
+                recordEpisodeDeletion(episodeId, podcastId, updatedAt);
+                recordProgressDeletion(episodeId, updatedAt);
+                recordListenLaterDeletion(episodeId, updatedAt);
+            });
+
+            const placeholders = episodeIdsToDelete.map(() => '?').join(',');
+            dbRun(`DELETE FROM progress WHERE episode_id IN (${placeholders})`, episodeIdsToDelete);
+            dbRun(`DELETE FROM listen_later WHERE episode_id IN (${placeholders})`, episodeIdsToDelete);
+            dbRun(`DELETE FROM episodes WHERE id IN (${placeholders})`, episodeIdsToDelete);
+        }
+
+        const insertedCount = dbInsertEpisodesBatch(podcastId, feedData.episodes);
+
+        await upsertEpisodesByPodcastId(podcastId).catch((error) => {
+            logError('episode_search_upsert_failed_after_refresh', error, {
+                podcastId,
+                feedUrl,
+            });
+        });
+
+        if (episodeIdsToDelete.length > 0) {
+            await deleteEpisodesByIds(episodeIdsToDelete).catch((error) => {
+                logError('episode_search_delete_failed_after_refresh', error, {
+                    podcastId,
+                    episodeIdsToDelete,
+                });
+            });
+        }
+
+        logInfo('podcast_refresh_summary', {
+            podcastId,
+            title,
+            feedUrl,
+            feedTitle: feedData.title,
+            episodesSeen: feedData.episodes.length,
+            upserted: insertedCount,
+            removed: episodeIdsToDelete.length,
+            status: insertedCount > 0 || episodeIdsToDelete.length > 0 ? 'updated' : 'up_to_date',
+            durationMs: Date.now() - startedAt,
+        });
+
+        return {
+            insertedCount,
+            removedCount: episodeIdsToDelete.length,
+        };
+    } catch (error) {
+        logError('podcast_refresh_failed', error, {
+            podcastId,
+            title,
+            feedUrl,
+            durationMs: Date.now() - startedAt,
+        });
+        throw error;
     }
 }
 
 export function startAutoRefresh() {
-    console.log(`[Auto-Refresh] Starting auto-refresh service (interval: ${REFRESH_INTERVAL / 1000 / 60} minutes)`);
+    logInfo('auto_refresh_service_started', {
+        intervalMinutes: REFRESH_INTERVAL / 1000 / 60,
+    });
 
     // Run immediately on startup
     refreshAllPodcasts();

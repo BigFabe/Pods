@@ -1,156 +1,358 @@
 .app {
     min-height: 100vh;
     min-height: 100dvh;
-    /* Dynamic viewport height for mobile */
     display: flex;
     flex-direction: column;
     position: relative;
-    /* Safe area for edge-to-edge display */
-    padding-top: env(safe-area-inset-top, 0);
-    padding-left: env(safe-area-inset-left, 0);
-    padding-right: env(safe-area-inset-right, 0);
 }
 
 .main-content {
     flex: 1;
-    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0));
-    /* Space for audio player + safe area */
+    padding-top: var(--spacing-lg);
+    padding-bottom: 140px;
 }
 
+.home-layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-2xl);
+}
+
+/* Home intro: just a clean heading, no card wrapper */
+.home-intro {
+    padding: var(--spacing-md) 0 0;
+}
+
+.home-kicker {
+    display: inline-block;
+    margin-bottom: 0.25rem;
+    color: var(--color-accent);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-weight: 700;
+}
+
+.home-kicker::before {
+    display: none;
+}
+
+.home-intro h2 {
+    margin-bottom: 0.25rem;
+}
+
+.home-intro p {
+    max-width: 50ch;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+}
+
+/* Library heading */
+.library-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+}
+
+.library-heading h3 {
+    margin: 0;
+}
+
+.library-heading span {
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+}
+
+/* Page headers */
 .page-header {
     display: flex;
     align-items: center;
+    justify-content: flex-start;
+    padding: var(--spacing-lg) 0;
+    gap: var(--spacing-sm);
+}
+
+.page-header-split {
     justify-content: space-between;
-    padding: var(--spacing-2xl) var(--spacing-lg);
-    gap: var(--spacing-lg);
+}
+
+.page-header-main {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-sm);
 }
 
 .page-header h2 {
     margin: 0;
 }
 
-.page-header p {
-    color: var(--color-text-secondary);
-    font-size: 0.875rem;
-}
-
-/* Podcast Header */
-.podcast-header {
-    display: flex;
-    gap: var(--spacing-xl);
-    padding: var(--spacing-2xl);
-    background: var(--color-bg-card);
-    border-radius: var(--radius-xl);
-    margin: var(--spacing-lg) 0;
-    border: 1px solid rgba(128, 128, 128, 0.1);
-    position: relative;
-    overflow: hidden;
-}
-
-.podcast-header::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 4px;
-    background: var(--gradient-primary);
-    opacity: 0.7;
-}
-
-.podcast-header-image {
-    width: 220px;
-    height: 220px;
-    border-radius: var(--radius-lg);
-    object-fit: cover;
-    box-shadow: var(--shadow-lg);
-    flex-shrink: 0;
-}
-
-.podcast-header-info {
-    flex: 1;
+.app-shell-page {
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    gap: var(--spacing-md);
+    width: 100%;
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--spacing-md);
+    padding-bottom: var(--spacing-sm);
+    border-bottom: 2px solid var(--color-accent);
+}
+
+.section-header h2,
+.section-header h3 {
+    margin: 0;
+    font-size: clamp(1.1rem, 1rem + 0.4vw, 1.3rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.list-offset {
+    margin-top: 0.5rem;
+}
+
+.search-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+}
+
+.search-page-summary {
+    padding-top: var(--spacing-lg);
+    color: var(--color-text-muted);
+}
+
+.search-empty-state {
+    margin-top: var(--spacing-md);
+}
+
+.search-episode-list {
+    margin-top: 0.1rem;
+}
+
+.settings-page {
+    width: 100%;
+    max-width: none;
+}
+
+.settings-section {
+    display: grid;
     gap: var(--spacing-md);
 }
 
-.podcast-header h2 {
-    font-size: 2.5rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    color: var(--color-text-primary);
+.settings-section-header {
+    margin-bottom: 0;
+}
+
+.settings-section-copy {
+    margin: -0.2rem 0 0;
+    color: var(--color-text-muted);
+    font-size: 0.94rem;
+    line-height: 1.55;
+}
+
+.settings-device-form {
+    display: grid;
+    gap: var(--spacing-sm);
+}
+
+.settings-device-hint {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.85rem;
+}
+
+.settings-actions {
+    display: flex;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+}
+
+.settings-threshold-input-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.settings-threshold-input {
+    width: 5.5rem;
+    text-align: center;
+}
+
+.settings-threshold-suffix {
+    color: var(--color-text-secondary);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.empty-state-copy {
+    color: var(--color-text-muted);
+    margin-top: 0.4rem;
+}
+
+/* Podcast detail header */
+.podcast-page {
+    width: 100%;
+    max-width: none;
+}
+
+.podcast-page-header {
+    align-items: flex-start;
+    gap: var(--spacing-md);
+}
+
+.podcast-page-header-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.podcast-page-title {
+    min-width: 0;
+}
+
+.podcast-header {
+    display: grid;
+    grid-template-columns: clamp(140px, 18vw, 220px) minmax(0, 1fr);
+    gap: clamp(1rem, 0.5rem + 2vw, 1.75rem);
+    align-items: start;
+    margin-top: 0.1rem;
+}
+
+.podcast-header-image {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--radius-lg);
+    object-fit: cover;
+    border: 1px solid var(--surface-border);
+}
+
+.podcast-header-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.podcast-header-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
 }
 
 .podcast-header-author {
+    margin: 0;
     color: var(--color-accent);
-    font-weight: 500;
-    font-size: 1rem;
-    display: flex;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 0.72rem;
+}
+
+.podcast-header-stat {
+    display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    min-height: 1.8rem;
+    padding: 0.2rem 0.75rem;
+    border-radius: 999px;
+    background: var(--color-bg-secondary);
+    color: var(--color-text-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
 }
 
 .podcast-header-description {
     color: var(--color-text-secondary);
-    line-height: 1.6;
-    font-size: 1rem;
-    max-width: 800px;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    line-height: 1.55;
+    max-width: 72ch;
+    font-size: 0.9rem;
 }
 
-.podcast-header-actions {
-    display: flex;
-    gap: var(--spacing-md);
-    margin-top: var(--spacing-md);
+.podcast-header-description > :first-child {
+    margin-top: 0;
 }
 
-/* Mobile Responsive */
+.podcast-header-description > :last-child {
+    margin-bottom: 0;
+}
+
+.podcast-header-description p,
+.podcast-header-description ul,
+.podcast-header-description ol,
+.podcast-header-description blockquote {
+    margin: 0 0 0.55rem;
+}
+
+.podcast-header-description ul,
+.podcast-header-description ol {
+    padding-left: 1.25rem;
+}
+
+.podcast-header-description a {
+    color: var(--color-accent);
+    text-underline-offset: 2px;
+}
+
+.podcast-episodes {
+    margin-top: 0;
+}
+
+.podcast-episodes-header {
+    align-items: center;
+}
+
+.podcast-episodes-empty {
+    padding: var(--spacing-xl);
+    text-align: center;
+}
+
+.podcast-episodes-empty h3 {
+    margin-bottom: 0.35rem;
+}
+
+/* ─── Responsive ─── */
+
 @media (max-width: 768px) {
     .main-content {
-        padding-bottom: 140px;
+        padding-top: var(--spacing-md);
+        padding-bottom: 150px;
+    }
+
+    .home-layout {
+        gap: var(--spacing-xl);
     }
 
     .page-header {
-        flex-direction: row;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--spacing-md);
-        gap: var(--spacing-sm);
-    }
-
-    .page-header h2 {
-        font-size: 1.25rem;
-    }
-
-    .page-header .btn {
-        padding: var(--spacing-xs) var(--spacing-sm);
-        font-size: 0.8rem;
+        padding: var(--spacing-sm) 0 var(--spacing-md);
     }
 
     .podcast-header {
-        flex-direction: column;
-        align-items: center;
-        text-align: center;
-        padding: var(--spacing-lg);
-        margin: var(--spacing-md);
+        grid-template-columns: 1fr;
     }
 
     .podcast-header-image {
-        width: 150px;
-        height: 150px;
+        width: 120px;
     }
 
-    .podcast-header-actions {
+    .podcast-page-header {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .podcast-page-header .btn {
         width: 100%;
     }
+}
 
-    .podcast-header-actions .btn {
-        flex: 1;
-    }
+html.browser-firefox .podcast-header {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--color-bg-secondary);
 }

@@ -10,7 +10,8 @@ interface ProgressRepository {
         episodeId: Int,
         currentTime: Double,
         duration: Double,
-        completed: Boolean = false
+        completed: Boolean = false,
+        playbackSessionId: String? = null
     )
     suspend fun syncUnsyncedProgress()
 
@@ -22,4 +23,7 @@ interface ProgressRepository {
 
     /** Reset progress for an episode (set to 0 and sync with server) */
     suspend fun resetProgress(episodeId: Int)
+
+    /** Mark episode as completed and sync with server */
+    suspend fun markAsCompleted(episodeId: Int, duration: Double)
 }

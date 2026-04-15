@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,14 +21,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.podcastclient.data.repository.AppearanceMode
 import com.podcastclient.util.LogEntry
 import com.podcastclient.util.LogLevel
+
+private const val MAX_DEVICE_NAME_LENGTH = 60
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,6 +44,7 @@ fun SettingsScreen(
     val logs by viewModel.logs.collectAsState()
     var editingUrl by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
+    val scrollState = rememberScrollState()
     val logListState = rememberLazyListState()
 
     LaunchedEffect(uiState.serverUrl) {
@@ -62,6 +68,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(16.dp)
+                .verticalScroll(scrollState)
         ) {
             // Server URL Section
             Text(
@@ -109,6 +116,110 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            // Device Section
+            Text(
+                text = "This Device",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "This name appears in connected devices and helps identify this phone faster.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = uiState.deviceName,
+                onValueChange = {
+                    if (it.length <= MAX_DEVICE_NAME_LENGTH) {
+                        viewModel.updateDeviceNameInput(it)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Device Name") },
+                placeholder = { Text(uiState.defaultDeviceName) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Done
+                ),
+                enabled = !uiState.isLoadingDeviceName && !uiState.isSavingDeviceName
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Button(
+                onClick = { viewModel.saveDeviceName() },
+                enabled = !uiState.isLoadingDeviceName && !uiState.isSavingDeviceName,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (uiState.isSavingDeviceName) "Saving..." else "Save")
+            }
+
+            val deviceNameError = uiState.deviceNameError
+            if (deviceNameError != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = deviceNameError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Playback Section
+            Text(
+                text = "Playback",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = uiState.defaultPlaybackRate,
+                onValueChange = { viewModel.updateDefaultPlaybackRateInput(it) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Default Playback Speed") },
+                suffix = { Text("x") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
+                enabled = !uiState.isLoadingPlaybackSettings && !uiState.isSavingPlaybackSettings
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Button(
+                onClick = { viewModel.saveDefaultPlaybackRate() },
+                enabled = !uiState.isLoadingPlaybackSettings
+                    && !uiState.isSavingPlaybackSettings
+                    && uiState.defaultPlaybackRate.toFloatOrNull() != uiState.savedDefaultPlaybackRate,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (uiState.isSavingPlaybackSettings) "Saving..." else "Save")
+            }
+
+            val playbackSettingsError = uiState.playbackSettingsError
+            if (playbackSettingsError != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = playbackSettingsError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             // Appearance Section
             Text(
                 text = "Appearance",
@@ -118,25 +229,33 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Dark Mode",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Text(
-                        text = "Use dark theme",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = uiState.darkMode,
-                    onCheckedChange = { viewModel.toggleDarkMode(it) }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Theme",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = "Choose whether the app follows the system theme or always stays light or dark",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                AppearanceModeOption(
+                    title = "System",
+                    selected = uiState.appearanceMode == AppearanceMode.SYSTEM,
+                    onClick = { viewModel.setAppearanceMode(AppearanceMode.SYSTEM) }
+                )
+                AppearanceModeOption(
+                    title = "Light",
+                    selected = uiState.appearanceMode == AppearanceMode.LIGHT,
+                    onClick = { viewModel.setAppearanceMode(AppearanceMode.LIGHT) }
+                )
+                AppearanceModeOption(
+                    title = "Dark",
+                    selected = uiState.appearanceMode == AppearanceMode.DARK,
+                    onClick = { viewModel.setAppearanceMode(AppearanceMode.DARK) }
                 )
             }
 
@@ -297,7 +416,6 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.End
                         ) {
                             val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
-                            val context = androidx.compose.ui.platform.LocalContext.current
                             
                             TextButton(
                                 onClick = {
@@ -348,6 +466,35 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun AppearanceModeOption(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.RadioButton
+            )
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = null
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge
+        )
     }
 }
 

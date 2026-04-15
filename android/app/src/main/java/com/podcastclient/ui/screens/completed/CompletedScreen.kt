@@ -12,10 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
-import com.podcastclient.ui.components.MiniPlayer
+import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,8 +26,10 @@ fun CompletedScreen(
     playbackController: PlaybackController
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val playbackState by playbackController.playbackState.collectAsState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val currentEpisode by playbackController.currentEpisode.collectAsState()
+    val isPlaying by playbackController.isPlaying.collectAsState()
+    val hasActiveEpisode = currentEpisode != null
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -44,13 +45,10 @@ fun CompletedScreen(
             )
         },
         bottomBar = {
-            if (playbackState.currentEpisode != null) {
-                MiniPlayer(
-                    playbackState = playbackState,
-                    onPlayPauseClick = { playbackController.togglePlayPause() },
-                    onClick = onMiniPlayerClick
-                )
-            }
+            PlaybackMiniPlayerBar(
+                playbackController = playbackController,
+                onMiniPlayerClick = onMiniPlayerClick
+            )
         }
     ) { paddingValues ->
         if (uiState.isLoading) {
@@ -87,15 +85,15 @@ fun CompletedScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = paddingValues.calculateTopPadding(),
-                    bottom = if (playbackState.currentEpisode != null) 80.dp else 16.dp
+                    bottom = if (hasActiveEpisode) 80.dp else 16.dp
                 )
             ) {
                 items(uiState.episodes, key = { it.id }) { episode ->
                     EpisodeListItem(
                         episode = episode,
-                        isPlaying = playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying,
+                        isPlaying = currentEpisode?.id == episode.id && isPlaying,
                         onPlayClick = {
-                            if (playbackState.currentEpisode?.id == episode.id) {
+                            if (currentEpisode?.id == episode.id) {
                                 playbackController.togglePlayPause()
                             } else {
                                 playbackController.playEpisode(
@@ -107,9 +105,7 @@ fun CompletedScreen(
                         onItemClick = {
                             onEpisodeClick(episode.id)
                         },
-                        onShowDescription = {
-                            onEpisodeClick(episode.id)
-                        },
+                        onMarkAsDone = null,
                         onResetProgress = { viewModel.resetProgress(episode.id) }
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))

@@ -17,7 +17,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
-import com.podcastclient.ui.components.MiniPlayer
+import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,11 +29,12 @@ fun ListenLaterScreen(
     playbackController: PlaybackController
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val playbackState by playbackController.playbackState.collectAsState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val currentEpisode by playbackController.currentEpisode.collectAsState()
+    val isPlaying by playbackController.isPlaying.collectAsState()
+    val hasActiveEpisode = currentEpisode != null
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
                 title = { Text("Listen Later") },
@@ -46,13 +47,10 @@ fun ListenLaterScreen(
             )
         },
         bottomBar = {
-            if (playbackState.currentEpisode != null) {
-                MiniPlayer(
-                    playbackState = playbackState,
-                    onPlayPauseClick = { playbackController.togglePlayPause() },
-                    onClick = onMiniPlayerClick
-                )
-            }
+            PlaybackMiniPlayerBar(
+                playbackController = playbackController,
+                onMiniPlayerClick = onMiniPlayerClick
+            )
         }
     ) { paddingValues ->
         PullToRefreshBox(
@@ -82,17 +80,19 @@ fun ListenLaterScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(
-                        bottom = if (playbackState.currentEpisode != null) 80.dp else 16.dp
+                        bottom = if (hasActiveEpisode) 80.dp else 16.dp
                     )
                 ) {
                     items(uiState.episodes, key = { it.id }) { episode ->
                         SwipeableEpisodeItem(
                             episode = episode,
-                            isPlaying = playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying,
+                            isPlaying = currentEpisode?.id == episode.id && isPlaying,
                             onPlayClick = {
-                                if (playbackState.currentEpisode?.id == episode.id) {
+                                if (currentEpisode?.id == episode.id) {
                                     playbackController.togglePlayPause()
                                 } else {
                                     playbackController.playEpisode(
@@ -101,9 +101,13 @@ fun ListenLaterScreen(
                                     )
                                 }
                             },
+                            onItemClick = { onEpisodeClick(episode.id) },
                             onRemove = { viewModel.removeFromListenLater(episode.id) },
-                            onShowDescription = {
-                                onEpisodeClick(episode.id)
+                            onMarkAsDone = {
+                                viewModel.markAsDone(
+                                    episode.id,
+                                    episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
+                                )
                             },
                             onResetProgress = { viewModel.resetProgress(episode.id) }
                         )
@@ -120,8 +124,9 @@ private fun SwipeableEpisodeItem(
     episode: Episode,
     isPlaying: Boolean,
     onPlayClick: () -> Unit,
+    onItemClick: () -> Unit,
     onRemove: () -> Unit,
-    onShowDescription: () -> Unit,
+    onMarkAsDone: () -> Unit,
     onResetProgress: () -> Unit
 ) {
     var showRemoveDialog by remember { mutableStateOf(false) }
@@ -158,8 +163,8 @@ private fun SwipeableEpisodeItem(
                 episode = episode,
                 isPlaying = isPlaying,
                 onPlayClick = onPlayClick,
-                onItemClick = { onShowDescription() },
-                onShowDescription = onShowDescription,
+                onItemClick = onItemClick,
+                onMarkAsDone = onMarkAsDone,
                 onResetProgress = onResetProgress
             )
         }

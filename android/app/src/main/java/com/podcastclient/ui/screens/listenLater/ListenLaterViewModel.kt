@@ -72,4 +72,14 @@ class ListenLaterViewModel @Inject constructor(
             }
         }
     }
+
+    fun markAsDone(episodeId: Int, durationSeconds: Double) {
+        viewModelScope.launch {
+            try {
+                progressRepository.markAsCompleted(episodeId, durationSeconds)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
 }

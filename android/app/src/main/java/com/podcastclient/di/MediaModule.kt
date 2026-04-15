@@ -2,6 +2,7 @@ package com.podcastclient.di
 
 import android.content.Context
 import com.podcastclient.data.repository.ProgressSyncService
+import com.podcastclient.data.repository.SettingsRepository
 import com.podcastclient.domain.repository.PodcastRepository
 import com.podcastclient.domain.repository.ProgressRepository
 import com.podcastclient.media.PlaybackController
@@ -21,11 +22,19 @@ object MediaModule {
     @Singleton
     fun providePlaybackController(
         @ApplicationContext context: Context,
+        settingsRepository: SettingsRepository,
         progressRepository: ProgressRepository,
         progressSyncService: ProgressSyncService,
         podcastRepository: PodcastRepository,
         logger: AppLogger
     ): PlaybackController {
-        return PlaybackController(context, progressRepository, progressSyncService, podcastRepository, logger)
+        return PlaybackController(
+            context,
+            settingsRepository,
+            progressRepository,
+            progressSyncService,
+            podcastRepository,
+            logger
+        )
     }
 }

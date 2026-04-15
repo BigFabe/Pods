@@ -1,26 +1,62 @@
 package com.podcastclient.ui.screens.episodeDetail
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.HtmlDescription
-import com.podcastclient.ui.components.MiniPlayer
+import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,8 +69,10 @@ fun EpisodeDetailScreen(
     playbackController: PlaybackController
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val playbackState by playbackController.playbackState.collectAsState()
+    val currentEpisode by playbackController.currentEpisode.collectAsState()
+    val isPlaying by playbackController.isPlaying.collectAsState()
     val episode = uiState.episode
+    val showMiniPlayer = currentEpisode != null && currentEpisode?.id != episode?.id
 
     Scaffold(
         topBar = {
@@ -48,11 +86,10 @@ fun EpisodeDetailScreen(
             )
         },
         bottomBar = {
-            if (playbackState.currentEpisode != null && playbackState.currentEpisode?.id != episode?.id) {
-                MiniPlayer(
-                    playbackState = playbackState,
-                    onPlayPauseClick = { playbackController.togglePlayPause() },
-                    onClick = onMiniPlayerClick
+            if (showMiniPlayer) {
+                PlaybackMiniPlayerBar(
+                    playbackController = playbackController,
+                    onMiniPlayerClick = onMiniPlayerClick
                 )
             }
         }
@@ -71,204 +108,194 @@ fun EpisodeDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentPadding = PaddingValues(bottom = if (playbackState.currentEpisode != null) 80.dp else 16.dp)
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = if (showMiniPlayer) 80.dp else 16.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Hero Image
                 item {
-                    AsyncImage(
-                        model = episode.displayImageUrl,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(300.dp)
-                            .clip(RoundedCornerShape(16.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val coverSize = (maxWidth * 0.65f).coerceIn(180.dp, 320.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(coverSize)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            AsyncImage(
+                                model = episode.displayImageUrl,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                    }
                 }
 
-                // Episode Title
                 item {
                     Text(
                         text = episode.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Podcast Link
                 item {
-                    AssistChip(
-                        onClick = { episode.podcastId.let(onPodcastClick) },
-                        label = { Text(episode.podcastTitle ?: "Unknown Podcast") },
-                        leadingIcon = {
-                            Icon(Icons.Default.Podcasts, contentDescription = null)
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                // Metadata Row
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        // Date
-                        episode.pubDate?.let { date ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.CalendarToday,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = formatDate(date),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        AssistChip(
+                            onClick = { onPodcastClick(episode.podcastId) },
+                            label = { Text(episode.podcastTitle ?: "Unknown Podcast") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Podcasts, contentDescription = null)
                             }
-                        }
-
-                        // Duration
-                        episode.duration?.let { duration ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = formatDuration(duration),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                        )
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                // Progress Indicator (if started)
                 item {
-                    if (episode.currentTime != null && episode.currentTime > 0) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                    val metadata = buildList {
+                        episode.pubDate?.let { add(formatDate(it)) }
+                        episode.duration?.let { add(formatDuration(it)) }
+                    }
+                    if (metadata.isNotEmpty()) {
+                        Text(
+                            text = metadata.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                if ((episode.currentTime ?: 0.0) > 0.0) {
+                    item {
+                        ElevatedCard(
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp)
                             ) {
                                 Text(
-                                    text = "Progress: ${(episode.progressPercent * 100).toInt()}%",
+                                    text = "Progress ${(episode.progressPercent * 100).toInt()}%",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (episode.completed) {
-                                    Icon(
-                                        Icons.Default.CheckCircle,
-                                        contentDescription = "Completed",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { episode.progressPercent },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            LinearProgressIndicator(
-                                progress = { episode.progressPercent },
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
                     }
                 }
 
-                // Action Buttons
+                item {
+                    FilledTonalButton(
+                        onClick = {
+                            if (currentEpisode?.id == episode.id) {
+                                playbackController.togglePlayPause()
+                            } else {
+                                playbackController.playEpisode(
+                                    episode,
+                                    ((episode.currentTime ?: 0.0) * 1000).toLong()
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = if (currentEpisode?.id == episode.id && isPlaying) {
+                                Icons.Default.Pause
+                            } else {
+                                Icons.Default.PlayArrow
+                            },
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if ((episode.currentTime ?: 0.0) > 0.0) "Resume" else "Play")
+                    }
+                }
+
                 item {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Play/Resume Button
-                        FilledTonalButton(
-                            onClick = {
-                                if (playbackState.currentEpisode?.id == episode.id) {
-                                    playbackController.togglePlayPause()
-                                } else {
-                                    playbackController.playEpisode(
-                                        episode,
-                                        ((episode.currentTime ?: 0.0) * 1000).toLong()
-                                    )
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = if (playbackState.currentEpisode?.id == episode.id && playbackState.isPlaying)
-                                    Icons.Default.Pause
-                                else
-                                    Icons.Default.PlayArrow,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                if (episode.currentTime != null && episode.currentTime > 0)
-                                    "Resume"
-                                else
-                                    "Play"
-                            )
-                        }
-
-                        // Listen Later Button
                         OutlinedButton(
                             onClick = { viewModel.toggleListenLater() },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = if (uiState.isInListenLater)
+                                imageVector = if (uiState.isInListenLater) {
                                     Icons.Default.Schedule
-                                else
-                                    Icons.Outlined.Schedule,
+                                } else {
+                                    Icons.Outlined.Schedule
+                                },
                                 contentDescription = null
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                if (uiState.isInListenLater)
-                                    "In List"
-                                else
-                                    "Later"
+                            Text(if (uiState.isInListenLater) "In List" else "Later")
+                        }
+
+                        OutlinedButton(
+                            onClick = { viewModel.markAsCompleted() },
+                            modifier = Modifier.weight(1f),
+                            enabled = !episode.completed
+                        ) {
+                            Icon(
+                                imageVector = if (episode.completed) {
+                                    Icons.Default.CheckCircle
+                                } else {
+                                    Icons.Default.Check
+                                },
+                                contentDescription = null
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(if (episode.completed) "Completed" else "Done")
                         }
                     }
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
 
-                // Description Header
                 item {
-                    Text(
-                        text = "Description",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = "DESCRIPTION",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
+                item {
+                    HtmlDescription(
+                        html = episode.description,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                // HTML Description
-                item {
-                    HtmlDescription(html = episode.description)
                 }
             }
         } else {
-            // Error state
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -291,7 +318,7 @@ private fun formatDate(dateString: String): String {
         val formatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
         val date = parser.parse(dateString)
         date?.let { formatter.format(it) } ?: dateString
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         dateString
     }
 }

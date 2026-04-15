@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { liveSync } from '../services/liveSync';
 
 export interface RefreshOptions {
     /** Enable/disable all refresh behavior */
@@ -8,6 +9,8 @@ export interface RefreshOptions {
     enablePolling?: boolean;
     /** Polling interval in milliseconds (default: 60000 = 60s) */
     pollingInterval?: number;
+    /** Refresh when live sync mutations arrive (default: true) */
+    enableLiveSync?: boolean;
 }
 
 /**
@@ -38,6 +41,7 @@ export function useRefreshOnFocus(
         enabled = true,
         enablePolling = true,
         pollingInterval = 60000, // 60 seconds default
+        enableLiveSync = true,
     } = options;
 
     // Debounced refresh to prevent rapid-fire calls
@@ -124,4 +128,13 @@ export function useRefreshOnFocus(
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
     }, [enabled, enablePolling, pollingInterval]);
+
+    // Near-real-time refreshes for cross-device mutations.
+    useEffect(() => {
+        if (!enabled || !enableLiveSync) return;
+
+        return liveSync.subscribe(() => {
+            debouncedRefresh();
+        });
+    }, [enabled, enableLiveSync]);
 }

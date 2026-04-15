@@ -63,10 +63,30 @@ class ContinueListeningViewModel @Inject constructor(
         }
     }
 
+    fun removeFromListenLater(episodeId: Int) {
+        viewModelScope.launch {
+            try {
+                podcastRepository.removeFromListenLater(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
     fun resetProgress(episodeId: Int) {
         viewModelScope.launch {
             try {
                 progressRepository.resetProgress(episodeId)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun markAsDone(episodeId: Int, durationSeconds: Double) {
+        viewModelScope.launch {
+            try {
+                progressRepository.markAsCompleted(episodeId, durationSeconds)
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = e.message) }
             }
