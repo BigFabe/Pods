@@ -60,3 +60,4 @@ client_logs.txt
 server_logs.txt
 logs.txt
 errorlog.txt
+tmp/
