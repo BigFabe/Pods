@@ -31,4 +31,32 @@ Thumbs.db
 
 # Build artifacts
 client/dist/
+client/dev-dist/
 server/dist/
+
+# Local tooling
+.claude/settings.local.json
+.local-bin/
+
+# Search / runtime data
+.meili-data/
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/.cxx/
+android/.externalNativeBuild/
+android/**/build/
+android/captures/
+android/local.properties
+*.apk
+*.aab
+
+# Test outputs
+test-results/
+
+# Local debug files
+client_logs.txt
+server_logs.txt
+logs.txt
+errorlog.txt
