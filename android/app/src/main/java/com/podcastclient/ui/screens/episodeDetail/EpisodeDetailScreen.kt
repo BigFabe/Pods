@@ -46,12 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.podcastclient.R
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.HtmlDescription
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
@@ -77,10 +79,10 @@ fun EpisodeDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Episode Details") },
+                title = { Text(stringResource(R.string.episode_detail_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 }
             )
@@ -155,7 +157,7 @@ fun EpisodeDetailScreen(
                     ) {
                         AssistChip(
                             onClick = { onPodcastClick(episode.podcastId) },
-                            label = { Text(episode.podcastTitle ?: "Unknown Podcast") },
+                            label = { Text(episode.podcastTitle ?: stringResource(R.string.common_unknown_podcast)) },
                             leadingIcon = {
                                 Icon(Icons.Default.Podcasts, contentDescription = null)
                             }
@@ -188,7 +190,7 @@ fun EpisodeDetailScreen(
                                 modifier = Modifier.padding(12.dp)
                             ) {
                                 Text(
-                                    text = "Progress ${(episode.progressPercent * 100).toInt()}%",
+                                    text = stringResource(R.string.episode_progress, (episode.progressPercent * 100).toInt()),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -225,7 +227,7 @@ fun EpisodeDetailScreen(
                             contentDescription = null
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if ((episode.currentTime ?: 0.0) > 0.0) "Resume" else "Play")
+                        Text(stringResource(if ((episode.currentTime ?: 0.0) > 0.0) R.string.episode_resume else R.string.common_play))
                     }
                 }
 
@@ -247,7 +249,7 @@ fun EpisodeDetailScreen(
                                 contentDescription = null
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (uiState.isInListenLater) "In List" else "Later")
+                            Text(stringResource(if (uiState.isInListenLater) R.string.episode_in_list else R.string.episode_later))
                         }
 
                         OutlinedButton(
@@ -264,7 +266,7 @@ fun EpisodeDetailScreen(
                                 contentDescription = null
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (episode.completed) "Completed" else "Done")
+                            Text(stringResource(if (episode.completed) R.string.episode_completed else R.string.episode_done))
                         }
                     }
                 }
@@ -276,7 +278,7 @@ fun EpisodeDetailScreen(
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = "DESCRIPTION",
+                            text = stringResource(R.string.episode_description),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
@@ -303,7 +305,7 @@ fun EpisodeDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = uiState.error ?: "Episode not found",
+                    text = uiState.error ?: stringResource(R.string.episode_not_found),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error
                 )

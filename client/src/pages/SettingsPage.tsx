@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import ThemeSwitcher from '../components/Settings/ThemeSwitcher';
 import ListeningHeatmap from '../components/Settings/ListeningHeatmap';
+import { useI18n } from '../contexts/I18nContext';
 import { useServerSettings } from '../contexts/ServerSettingsContext';
 import { deviceSettingsApi } from '../services/api';
 import { getPlaybackDeviceId } from '../utils/playbackIdentity';
@@ -14,6 +15,7 @@ const MAX_DEFAULT_PLAYBACK_RATE = 3;
 
 export default function SettingsPage() {
     const navigate = useNavigate();
+    const { language, setLanguage, t } = useI18n();
     const {
         completionThresholdPercent,
         defaultPlaybackRate,
@@ -61,7 +63,7 @@ export default function SettingsPage() {
             } catch (error) {
                 console.error('Failed to load device name settings:', error);
                 if (isMounted) {
-                    setDeviceNameError('Gerätename konnte nicht geladen werden.');
+                    setDeviceNameError(t('settings.deviceNameLoadError'));
                 }
             } finally {
                 if (isMounted) {
@@ -70,12 +72,12 @@ export default function SettingsPage() {
             }
         };
 
-        loadDeviceName();
+        void loadDeviceName();
 
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [t]);
 
     const persistDeviceName = async (nextDeviceName: string) => {
         setIsSavingDeviceName(true);
@@ -87,10 +89,10 @@ export default function SettingsPage() {
             setDeviceName(settings.deviceName);
             setDefaultDeviceName(settings.defaultDeviceName);
             setIsCustomDeviceName(settings.isCustom);
-            setDeviceNameSuccess(settings.isCustom ? 'Gerätename gespeichert.' : 'Gerätename zurückgesetzt.');
+            setDeviceNameSuccess(settings.isCustom ? t('settings.deviceNameSaved') : t('settings.deviceNameReset'));
         } catch (error) {
             console.error('Failed to update device name settings:', error);
-            setDeviceNameError('Gerätename konnte nicht gespeichert werden.');
+            setDeviceNameError(t('settings.deviceNameSaveError'));
         } finally {
             setIsSavingDeviceName(false);
         }
@@ -110,12 +112,12 @@ export default function SettingsPage() {
 
         const nextValue = Number(completionThresholdInput);
         if (!Number.isInteger(nextValue)) {
-            setCompletionThresholdInputError('Bitte gib eine ganze Zahl ein.');
+            setCompletionThresholdInputError(t('settings.enterWholeNumber'));
             return;
         }
 
         if (nextValue < MIN_COMPLETION_THRESHOLD_PERCENT || nextValue > MAX_COMPLETION_THRESHOLD_PERCENT) {
-            setCompletionThresholdInputError('Bitte gib einen Wert zwischen 1 und 100 ein.');
+            setCompletionThresholdInputError(t('settings.enterPercentageBetween'));
             return;
         }
 
@@ -134,12 +136,12 @@ export default function SettingsPage() {
 
         const nextValue = Number(defaultPlaybackRateInput);
         if (!Number.isFinite(nextValue)) {
-            setDefaultPlaybackRateInputError('Bitte gib eine Zahl ein.');
+            setDefaultPlaybackRateInputError(t('settings.enterNumber'));
             return;
         }
 
         if (nextValue < MIN_DEFAULT_PLAYBACK_RATE || nextValue > MAX_DEFAULT_PLAYBACK_RATE) {
-            setDefaultPlaybackRateInputError('Bitte gib einen Wert zwischen 0.5 und 3 ein.');
+            setDefaultPlaybackRateInputError(t('settings.enterPlaybackRateBetween'));
             return;
         }
 
@@ -160,22 +162,41 @@ export default function SettingsPage() {
                     <button className="btn btn-ghost btn-icon" onClick={() => navigate('/')}>
                         <ArrowLeft size={24} />
                     </button>
-                    <h2>Einstellungen</h2>
+                    <h2>{t('settings.title')}</h2>
                 </div>
             </div>
 
             <section className="card settings-section section-reveal">
                 <div className="section-header settings-section-header">
-                    <h3>Dieses Gerät</h3>
+                    <h3>{t('settings.language')}</h3>
                 </div>
 
-                <p className="settings-section-copy">
-                    Dieser Name erscheint bei den verbundenen Geräten und hilft dir, das aktuelle Gerät schneller zu erkennen.
-                </p>
+                <p className="settings-section-copy">{t('settings.languageCopy')}</p>
+
+                <div className="form-group">
+                    <label htmlFor="languagePicker">{t('settings.language')}</label>
+                    <select
+                        id="languagePicker"
+                        className="input"
+                        value={language}
+                        onChange={(event) => setLanguage(event.target.value as 'de' | 'en')}
+                    >
+                        <option value="de">{t('language.german')}</option>
+                        <option value="en">{t('language.english')}</option>
+                    </select>
+                </div>
+            </section>
+
+            <section className="card settings-section section-reveal section-delay-1">
+                <div className="section-header settings-section-header">
+                    <h3>{t('settings.thisDevice')}</h3>
+                </div>
+
+                <p className="settings-section-copy">{t('settings.thisDeviceCopy')}</p>
 
                 <form className="settings-device-form" onSubmit={handleDeviceNameSubmit}>
                     <div className="form-group">
-                        <label htmlFor="deviceName">Gerätename</label>
+                        <label htmlFor="deviceName">{t('settings.deviceName')}</label>
                         <input
                             id="deviceName"
                             className="input"
@@ -193,7 +214,7 @@ export default function SettingsPage() {
                     </div>
 
                     <p className="settings-device-hint">
-                        Standard: <strong>{defaultDeviceName}</strong>
+                        {t('settings.defaultDeviceName', { name: defaultDeviceName })}
                     </p>
 
                     <div className="settings-actions">
@@ -202,7 +223,7 @@ export default function SettingsPage() {
                             className="btn btn-primary"
                             disabled={isLoadingDeviceName || isSavingDeviceName}
                         >
-                            {isSavingDeviceName ? 'Speichert...' : 'Speichern'}
+                            {isSavingDeviceName ? t('common.saving') : t('common.save')}
                         </button>
 
                         <button
@@ -211,7 +232,7 @@ export default function SettingsPage() {
                             onClick={handleDeviceNameReset}
                             disabled={isLoadingDeviceName || isSavingDeviceName || !isCustomDeviceName}
                         >
-                            Standard
+                            {t('common.default')}
                         </button>
                     </div>
                 </form>
@@ -220,14 +241,14 @@ export default function SettingsPage() {
                 {deviceNameSuccess && <p className="success-message">{deviceNameSuccess}</p>}
             </section>
 
-            <section className="card settings-section section-reveal section-delay-1">
+            <section className="card settings-section section-reveal section-delay-2">
                 <div className="section-header settings-section-header">
-                    <h3>Wiedergabe</h3>
+                    <h3>{t('settings.playback')}</h3>
                 </div>
 
                 <form className="settings-device-form" onSubmit={handleCompletionThresholdSubmit}>
                     <div className="form-group">
-                        <label htmlFor="completionThreshold">ALS GEHÖRT MARKIEREN AB</label>
+                        <label htmlFor="completionThreshold">{t('settings.markCompletedAt')}</label>
                         <div className="settings-threshold-input-row">
                             <input
                                 id="completionThreshold"
@@ -253,12 +274,12 @@ export default function SettingsPage() {
                             type="submit"
                             className="btn btn-primary"
                             disabled={
-                                isPlaybackSettingsLoading ||
-                                isPlaybackSettingsSaving ||
-                                !completionThresholdHasChanged
+                                isPlaybackSettingsLoading
+                                || isPlaybackSettingsSaving
+                                || !completionThresholdHasChanged
                             }
                         >
-                            {isPlaybackSettingsSaving ? 'Speichert...' : 'Speichern'}
+                            {isPlaybackSettingsSaving ? t('common.saving') : t('common.save')}
                         </button>
                     </div>
                 </form>
@@ -267,7 +288,7 @@ export default function SettingsPage() {
 
                 <form className="settings-device-form" onSubmit={handleDefaultPlaybackRateSubmit}>
                     <div className="form-group">
-                        <label htmlFor="defaultPlaybackRate">STANDARD-ABSPIELGESCHWINDIGKEIT</label>
+                        <label htmlFor="defaultPlaybackRate">{t('settings.defaultPlaybackRate')}</label>
                         <div className="settings-threshold-input-row">
                             <input
                                 id="defaultPlaybackRate"
@@ -293,12 +314,12 @@ export default function SettingsPage() {
                             type="submit"
                             className="btn btn-primary"
                             disabled={
-                                isPlaybackSettingsLoading ||
-                                isPlaybackSettingsSaving ||
-                                !defaultPlaybackRateHasChanged
+                                isPlaybackSettingsLoading
+                                || isPlaybackSettingsSaving
+                                || !defaultPlaybackRateHasChanged
                             }
                         >
-                            {isPlaybackSettingsSaving ? 'Speichert...' : 'Speichern'}
+                            {isPlaybackSettingsSaving ? t('common.saving') : t('common.save')}
                         </button>
                     </div>
                 </form>
@@ -307,11 +328,11 @@ export default function SettingsPage() {
                 {playbackSettingsError && <p className="error-message">{playbackSettingsError}</p>}
             </section>
 
-            <div className="section-reveal section-delay-2">
+            <div className="section-reveal section-delay-3">
                 <ThemeSwitcher />
             </div>
 
-            <div className="section-reveal section-delay-3">
+            <div className="section-reveal section-delay-4">
                 <ListeningHeatmap />
             </div>
         </div>

@@ -1,8 +1,17 @@
 package com.podcastclient.ui.screens.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -12,25 +21,55 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.podcastclient.R
+import com.podcastclient.data.repository.AppLanguage
 import com.podcastclient.data.repository.AppearanceMode
 import com.podcastclient.util.LogEntry
 import com.podcastclient.util.LogLevel
+import kotlinx.coroutines.delay
 
 private const val MAX_DEVICE_NAME_LENGTH = 60
 
@@ -44,8 +83,14 @@ fun SettingsScreen(
     val logs by viewModel.logs.collectAsState()
     var editingUrl by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
+    var languageMenuExpanded by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val logListState = rememberLazyListState()
+    val languageSelectionEnabled = uiState.serverUrl.isNotBlank() && !uiState.isSavingAppLanguage
+    val selectedLanguageLabel = when (uiState.appLanguage) {
+        AppLanguage.DE -> stringResource(R.string.language_german)
+        AppLanguage.EN -> stringResource(R.string.language_english)
+    }
 
     LaunchedEffect(uiState.serverUrl) {
         urlInput = uiState.serverUrl
@@ -54,10 +99,13 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.common_back)
+                        )
                     }
                 }
             )
@@ -70,9 +118,8 @@ fun SettingsScreen(
                 .padding(16.dp)
                 .verticalScroll(scrollState)
         ) {
-            // Server URL Section
             Text(
-                text = "Server",
+                text = stringResource(R.string.settings_server),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -86,8 +133,8 @@ fun SettingsScreen(
                     editingUrl = true
                 },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Server URL") },
-                placeholder = { Text("http://192.168.1.100:3001") },
+                label = { Text(stringResource(R.string.setup_server_url)) },
+                placeholder = { Text(stringResource(R.string.setup_server_placeholder)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
@@ -101,14 +148,14 @@ fun SettingsScreen(
                                 editingUrl = false
                             }
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = "Save")
+                            Icon(Icons.Default.Check, contentDescription = stringResource(R.string.common_save))
                         }
                     }
                 }
             )
 
             Text(
-                text = "Changes will take effect after restarting the app",
+                text = stringResource(R.string.settings_restart_required),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
@@ -116,9 +163,8 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Device Section
             Text(
-                text = "This Device",
+                text = stringResource(R.string.language_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -126,7 +172,79 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "This name appears in connected devices and helps identify this phone faster.",
+                text = stringResource(R.string.language_copy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { languageMenuExpanded = true },
+                    enabled = languageSelectionEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = selectedLanguageLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (uiState.isSavingAppLanguage) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = null
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = languageMenuExpanded,
+                    onDismissRequest = { languageMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.language_german)) },
+                        onClick = {
+                            languageMenuExpanded = false
+                            viewModel.setAppLanguage(AppLanguage.DE)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.language_english)) },
+                        onClick = {
+                            languageMenuExpanded = false
+                            viewModel.setAppLanguage(AppLanguage.EN)
+                        }
+                    )
+                }
+            }
+
+            uiState.appLanguageError?.let { error ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = stringResource(R.string.settings_this_device),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = stringResource(R.string.settings_this_device_copy),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -141,7 +259,7 @@ fun SettingsScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Device Name") },
+                label = { Text(stringResource(R.string.settings_device_name)) },
                 placeholder = { Text(uiState.defaultDeviceName) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
@@ -158,11 +276,16 @@ fun SettingsScreen(
                 enabled = !uiState.isLoadingDeviceName && !uiState.isSavingDeviceName,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (uiState.isSavingDeviceName) "Saving..." else "Save")
+                Text(
+                    if (uiState.isSavingDeviceName) {
+                        stringResource(R.string.common_saving)
+                    } else {
+                        stringResource(R.string.common_save)
+                    }
+                )
             }
 
-            val deviceNameError = uiState.deviceNameError
-            if (deviceNameError != null) {
+            uiState.deviceNameError?.let { deviceNameError ->
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = deviceNameError,
@@ -173,9 +296,8 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Playback Section
             Text(
-                text = "Playback",
+                text = stringResource(R.string.settings_playback),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -186,7 +308,7 @@ fun SettingsScreen(
                 value = uiState.defaultPlaybackRate,
                 onValueChange = { viewModel.updateDefaultPlaybackRateInput(it) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Default Playback Speed") },
+                label = { Text(stringResource(R.string.settings_default_playback_speed)) },
                 suffix = { Text("x") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
@@ -205,11 +327,16 @@ fun SettingsScreen(
                     && uiState.defaultPlaybackRate.toFloatOrNull() != uiState.savedDefaultPlaybackRate,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (uiState.isSavingPlaybackSettings) "Saving..." else "Save")
+                Text(
+                    if (uiState.isSavingPlaybackSettings) {
+                        stringResource(R.string.common_saving)
+                    } else {
+                        stringResource(R.string.common_save)
+                    }
+                )
             }
 
-            val playbackSettingsError = uiState.playbackSettingsError
-            if (playbackSettingsError != null) {
+            uiState.playbackSettingsError?.let { playbackSettingsError ->
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = playbackSettingsError,
@@ -220,9 +347,8 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Appearance Section
             Text(
-                text = "Appearance",
+                text = stringResource(R.string.settings_appearance),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -231,11 +357,11 @@ fun SettingsScreen(
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Theme",
+                    text = stringResource(R.string.settings_theme),
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Text(
-                    text = "Choose whether the app follows the system theme or always stays light or dark",
+                    text = stringResource(R.string.settings_theme_copy),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -243,17 +369,17 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 AppearanceModeOption(
-                    title = "System",
+                    title = stringResource(R.string.settings_theme_system),
                     selected = uiState.appearanceMode == AppearanceMode.SYSTEM,
                     onClick = { viewModel.setAppearanceMode(AppearanceMode.SYSTEM) }
                 )
                 AppearanceModeOption(
-                    title = "Light",
+                    title = stringResource(R.string.settings_theme_light),
                     selected = uiState.appearanceMode == AppearanceMode.LIGHT,
                     onClick = { viewModel.setAppearanceMode(AppearanceMode.LIGHT) }
                 )
                 AppearanceModeOption(
-                    title = "Dark",
+                    title = stringResource(R.string.settings_theme_dark),
                     selected = uiState.appearanceMode == AppearanceMode.DARK,
                     onClick = { viewModel.setAppearanceMode(AppearanceMode.DARK) }
                 )
@@ -261,16 +387,14 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Data Section
             Text(
-                text = "Data",
+                text = stringResource(R.string.settings_data),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Full Sync Button
             Button(
                 onClick = { viewModel.performFullSync() },
                 modifier = Modifier.fillMaxWidth(),
@@ -282,41 +406,40 @@ fun SettingsScreen(
                         strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Syncing...")
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(stringResource(R.string.setup_syncing))
                 } else {
                     Icon(Icons.Default.Sync, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Full Sync with Server")
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(stringResource(R.string.settings_full_sync))
                 }
             }
 
             Text(
-                text = "Completely refresh all podcasts and episodes from server",
+                text = stringResource(R.string.settings_full_sync_copy),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
             )
 
-            // Sync Status Messages
             if (uiState.syncSuccess) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "✓ Full sync completed successfully",
+                    text = stringResource(R.string.settings_full_sync_success),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
                 LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(3000)
+                    delay(3000)
                     viewModel.clearSyncStatus()
                 }
             }
 
-            if (uiState.syncError != null) {
+            uiState.syncError?.let { syncError ->
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "✗ Sync failed: ${uiState.syncError}",
+                    text = stringResource(R.string.settings_full_sync_error, syncError),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(vertical = 4.dp)
@@ -325,9 +448,8 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // About Section
             Text(
-                text = "About",
+                text = stringResource(R.string.settings_about),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -335,27 +457,25 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Podsi",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.bodyLarge
             )
             Text(
-                text = "Version 1.0.0",
+                text = stringResource(R.string.settings_version),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Debug Section
             Text(
-                text = "Debug",
+                text = stringResource(R.string.settings_debug),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Log Window Toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -367,11 +487,11 @@ fun SettingsScreen(
                 ) {
                     Column {
                         Text(
-                            text = "App Logs",
+                            text = stringResource(R.string.settings_app_logs),
                             style = MaterialTheme.typography.bodyLarge
                         )
                         Text(
-                            text = "${logs.size} entries",
+                            text = stringResource(R.string.settings_entries, logs.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -382,7 +502,7 @@ fun SettingsScreen(
                         IconButton(onClick = { viewModel.clearLogs() }) {
                             Icon(
                                 Icons.Default.Delete,
-                                contentDescription = "Clear logs",
+                                contentDescription = stringResource(R.string.settings_clear_logs),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -390,45 +510,48 @@ fun SettingsScreen(
                     IconButton(onClick = { viewModel.toggleLogWindow() }) {
                         Icon(
                             if (uiState.showLogWindow) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (uiState.showLogWindow) "Hide logs" else "Show logs"
+                            contentDescription = stringResource(
+                                if (uiState.showLogWindow) {
+                                    R.string.settings_hide_logs
+                                } else {
+                                    R.string.settings_show_logs
+                                }
+                            )
                         )
                     }
                 }
             }
 
-            // Log Window Content
             if (uiState.showLogWindow) {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(400.dp), // Increased height for better visibility
+                        .height(400.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = MaterialTheme.shapes.small
                 ) {
                     Column {
-                        // Log Window Controls
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
-                            
+                            val clipboardManager = LocalClipboardManager.current
+
                             TextButton(
                                 onClick = {
                                     val logString = viewModel.getLogsAsString()
-                                    clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(logString))
-                                    // Optional: Show toast or feedback
+                                    clipboardManager.setText(AnnotatedString(logString))
                                 }
                             ) {
-                                Text("Copy All")
+                                Text(stringResource(R.string.settings_copy_all))
                             }
                         }
-                        
-                        Divider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
                         if (logs.isEmpty()) {
                             Box(
@@ -436,7 +559,7 @@ fun SettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "No logs yet",
+                                    text = stringResource(R.string.settings_no_logs_yet),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -452,7 +575,7 @@ fun SettingsScreen(
                                 ) {
                                     items(logs.reversed()) { entry ->
                                         LogEntryItem(entry)
-                                        Divider(
+                                        HorizontalDivider(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f),
                                             thickness = 0.5.dp
                                         )
@@ -490,7 +613,7 @@ private fun AppearanceModeOption(
             selected = selected,
             onClick = null
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.size(8.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge
@@ -512,7 +635,6 @@ private fun LogEntryItem(entry: LogEntry) {
             .fillMaxWidth()
             .padding(vertical = 4.dp)
     ) {
-        // Metadata Line
         Row(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -520,14 +642,13 @@ private fun LogEntryItem(entry: LogEntry) {
                 text = "${entry.formattedTime} ${entry.levelChar}/${entry.tag}:",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp 
+                    fontSize = 11.sp
                 ),
                 color = color,
                 modifier = Modifier.padding(end = 4.dp)
             )
         }
-        
-        // Message Body (Wraps automatically)
+
         Text(
             text = entry.message,
             style = MaterialTheme.typography.bodySmall.copy(
@@ -538,10 +659,9 @@ private fun LogEntryItem(entry: LogEntry) {
             softWrap = true
         )
 
-        // Stack Trace (if present)
-        if (entry.throwable != null) {
+        entry.throwable?.let { throwable ->
             Text(
-                text = entry.throwable.stackTraceToString(),
+                text = throwable.stackTraceToString(),
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp
@@ -551,7 +671,7 @@ private fun LogEntryItem(entry: LogEntry) {
                     .padding(start = 8.dp, top = 2.dp)
                     .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.1f))
                     .padding(4.dp),
-                    softWrap = true
+                softWrap = true
             )
         }
     }

@@ -11,8 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.podcastclient.R
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeItem
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
@@ -35,10 +37,10 @@ fun RecentsScreen(
     Scaffold(
         topBar = {
             LargeTopAppBar(
-                title = { Text("Recent Episodes") },
+                title = { Text(stringResource(R.string.recents_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -64,7 +66,7 @@ fun RecentsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No recent episodes",
+                        text = stringResource(R.string.recents_empty),
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }

@@ -1,9 +1,13 @@
 package com.podcastclient.ui.screens.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.podcastclient.R
+import com.podcastclient.data.repository.AppLanguage
 import com.podcastclient.data.repository.AppearanceMode
 import com.podcastclient.data.repository.DeviceSettingsRepository
+import com.podcastclient.data.repository.LanguageSettingsRepository
 import com.podcastclient.data.repository.PlaybackSettingsRepository
 import com.podcastclient.data.repository.SettingsRepository
 import com.podcastclient.domain.repository.PodcastRepository
@@ -11,16 +15,18 @@ import com.podcastclient.domain.repository.ProgressRepository
 import com.podcastclient.util.AppLogger
 import com.podcastclient.util.LogEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-private const val DEFAULT_ANDROID_DEVICE_NAME = "Android App"
-
 data class SettingsUiState(
     val serverUrl: String = "",
-    val deviceName: String = DEFAULT_ANDROID_DEVICE_NAME,
-    val defaultDeviceName: String = DEFAULT_ANDROID_DEVICE_NAME,
+    val appLanguage: AppLanguage = AppLanguage.DE,
+    val isSavingAppLanguage: Boolean = false,
+    val appLanguageError: String? = null,
+    val deviceName: String = "",
+    val defaultDeviceName: String = "",
     val isLoadingDeviceName: Boolean = false,
     val isSavingDeviceName: Boolean = false,
     val deviceNameError: String? = null,
@@ -39,14 +45,22 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
+    private val languageSettingsRepository: LanguageSettingsRepository,
     private val deviceSettingsRepository: DeviceSettingsRepository,
     private val playbackSettingsRepository: PlaybackSettingsRepository,
     private val podcastRepository: PodcastRepository,
     private val progressRepository: ProgressRepository,
-    private val appLogger: AppLogger
+    private val appLogger: AppLogger,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SettingsUiState())
+    private val defaultAndroidDeviceName = context.getString(R.string.settings_android_device_name)
+    private val _uiState = MutableStateFlow(
+        SettingsUiState(
+            deviceName = defaultAndroidDeviceName,
+            defaultDeviceName = defaultAndroidDeviceName
+        )
+    )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     val logs: StateFlow<List<LogEntry>> = appLogger.logs
@@ -59,8 +73,10 @@ class SettingsViewModel @Inject constructor(
                 if (url.isBlank()) {
                     _uiState.update {
                         it.copy(
-                            deviceName = DEFAULT_ANDROID_DEVICE_NAME,
-                            defaultDeviceName = DEFAULT_ANDROID_DEVICE_NAME,
+                            deviceName = defaultAndroidDeviceName,
+                            defaultDeviceName = defaultAndroidDeviceName,
+                            isSavingAppLanguage = false,
+                            appLanguageError = null,
                             isLoadingDeviceName = false,
                             deviceNameError = null,
                             isLoadingPlaybackSettings = false,
@@ -68,9 +84,15 @@ class SettingsViewModel @Inject constructor(
                         )
                     }
                 } else {
+                    loadAppLanguage()
                     loadDeviceName()
                     loadPlaybackSettings()
                 }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.appLanguage.collect { appLanguage ->
+                _uiState.update { it.copy(appLanguage = appLanguage) }
             }
         }
         viewModelScope.launch {
@@ -98,6 +120,34 @@ class SettingsViewModel @Inject constructor(
     fun setAppearanceMode(mode: AppearanceMode) {
         viewModelScope.launch {
             settingsRepository.setAppearanceMode(mode)
+        }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        if (_uiState.value.serverUrl.isBlank() || _uiState.value.isSavingAppLanguage) {
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingAppLanguage = true, appLanguageError = null) }
+            try {
+                val settings = languageSettingsRepository.updateAppLanguage(language)
+                _uiState.update {
+                    it.copy(
+                        appLanguage = settings.language,
+                        isSavingAppLanguage = false,
+                        appLanguageError = null
+                    )
+                }
+            } catch (e: Exception) {
+                appLogger.w("SettingsViewModel", "Failed to update language settings: ${e.message}")
+                _uiState.update {
+                    it.copy(
+                        isSavingAppLanguage = false,
+                        appLanguageError = context.getString(R.string.language_save_error)
+                    )
+                }
+            }
         }
     }
 
@@ -187,7 +237,7 @@ class SettingsViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isLoadingDeviceName = false,
-                    deviceNameError = "Device name could not be loaded."
+                    deviceNameError = context.getString(R.string.settings_device_name_load_error)
                 )
             }
         }
@@ -215,7 +265,7 @@ class SettingsViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isSavingDeviceName = false,
-                    deviceNameError = "Device name could not be saved."
+                    deviceNameError = context.getString(R.string.settings_device_name_save_error)
                 )
             }
         }
@@ -243,7 +293,7 @@ class SettingsViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isLoadingPlaybackSettings = false,
-                    playbackSettingsError = "Default playback speed could not be loaded."
+                    playbackSettingsError = context.getString(R.string.settings_playback_load_error)
                 )
             }
         }
@@ -252,12 +302,12 @@ class SettingsViewModel @Inject constructor(
     private suspend fun persistDefaultPlaybackRate(defaultPlaybackRateInput: String) {
         val parsedSpeed = defaultPlaybackRateInput.toFloatOrNull()
         if (parsedSpeed == null) {
-            _uiState.update { it.copy(playbackSettingsError = "Please enter a valid playback speed.") }
+            _uiState.update { it.copy(playbackSettingsError = context.getString(R.string.settings_playback_invalid)) }
             return
         }
 
         if (parsedSpeed < 0.5f || parsedSpeed > 3.0f) {
-            _uiState.update { it.copy(playbackSettingsError = "Playback speed must be between 0.5x and 3.0x.") }
+            _uiState.update { it.copy(playbackSettingsError = context.getString(R.string.settings_playback_range)) }
             return
         }
 
@@ -282,7 +332,28 @@ class SettingsViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isSavingPlaybackSettings = false,
-                    playbackSettingsError = "Default playback speed could not be saved."
+                    playbackSettingsError = context.getString(R.string.settings_playback_save_error)
+                )
+            }
+        }
+    }
+
+    private suspend fun loadAppLanguage() {
+        try {
+            val settings = languageSettingsRepository.refreshAppLanguage()
+            _uiState.update {
+                it.copy(
+                    appLanguage = settings.language,
+                    isSavingAppLanguage = false,
+                    appLanguageError = null
+                )
+            }
+        } catch (e: Exception) {
+            appLogger.w("SettingsViewModel", "Failed to load language settings: ${e.message}")
+            _uiState.update {
+                it.copy(
+                    isSavingAppLanguage = false,
+                    appLanguageError = null
                 )
             }
         }

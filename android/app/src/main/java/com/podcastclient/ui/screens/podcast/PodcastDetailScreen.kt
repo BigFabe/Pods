@@ -17,10 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.podcastclient.R
 import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
@@ -48,8 +50,8 @@ fun PodcastDetailScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Unsubscribe") },
-            text = { Text("Are you sure you want to unsubscribe from this podcast?") },
+            title = { Text(stringResource(R.string.podcast_unsubscribe_title)) },
+            text = { Text(stringResource(R.string.podcast_unsubscribe_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -57,12 +59,12 @@ fun PodcastDetailScreen(
                         viewModel.unsubscribe { onBackClick() }
                     }
                 ) {
-                    Text("Unsubscribe")
+                    Text(stringResource(R.string.podcast_unsubscribe_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -73,14 +75,14 @@ fun PodcastDetailScreen(
             LargeTopAppBar(
                 title = {
                     Text(
-                        text = uiState.podcast?.title ?: "Podcast",
+                        text = uiState.podcast?.title ?: stringResource(R.string.common_podcast),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -91,19 +93,19 @@ fun PodcastDetailScreen(
                         )
                     } else {
                         IconButton(onClick = { viewModel.refresh() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.podcast_refresh))
                         }
                     }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More")
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.podcast_more))
                         }
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Unsubscribe") },
+                                text = { Text(stringResource(R.string.podcast_unsubscribe_title)) },
                                 onClick = {
                                     showMenu = false
                                     showDeleteDialog = true
@@ -150,7 +152,7 @@ fun PodcastDetailScreen(
                 // Episodes Header
                 item {
                     Text(
-                        text = "Episodes (${uiState.episodes.size})",
+                        text = stringResource(R.string.podcast_episodes_count, uiState.episodes.size),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )

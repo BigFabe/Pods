@@ -1,13 +1,16 @@
 package com.podcastclient.ui.screens.addPodcast
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.podcastclient.R
 import com.podcastclient.domain.model.ChartOption
 import com.podcastclient.domain.model.Podcast
 import com.podcastclient.domain.model.PodcastChartResult
 import com.podcastclient.domain.model.PodcastSearchResult
 import com.podcastclient.domain.repository.PodcastRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collect
@@ -34,10 +37,10 @@ data class AddPodcastUiState(
     val searchPerformed: Boolean = false,
     val isSearching: Boolean = false,
     val searchError: String? = null,
-    val chartCountries: List<ChartOption> = DEFAULT_COUNTRY_OPTIONS,
-    val chartCategories: List<ChartOption> = DEFAULT_CATEGORY_OPTIONS,
-    val selectedChartCountry: String = DEFAULT_COUNTRY_OPTIONS.first().value,
-    val selectedChartCategory: String = DEFAULT_CATEGORY_OPTIONS.first().value,
+    val chartCountries: List<ChartOption> = emptyList(),
+    val chartCategories: List<ChartOption> = emptyList(),
+    val selectedChartCountry: String = "de",
+    val selectedChartCategory: String = "all",
     val chartResults: List<PodcastChartResult> = emptyList(),
     val isLoadingCharts: Boolean = true,
     val chartError: String? = null,
@@ -49,24 +52,31 @@ private const val SEARCH_LIMIT = 12
 private const val CHARTS_LIMIT = 100
 private const val MIN_SEARCH_QUERY_LENGTH = 2
 
-private val DEFAULT_COUNTRY_OPTIONS = listOf(
-    ChartOption(value = "de", label = "Deutschland"),
-    ChartOption(value = "us", label = "United States"),
-    ChartOption(value = "gb", label = "United Kingdom")
-)
-
-private val DEFAULT_CATEGORY_OPTIONS = listOf(
-    ChartOption(value = "all", label = "Alle Kategorien"),
-    ChartOption(value = "1303", label = "Comedy"),
-    ChartOption(value = "1489", label = "Nachrichten")
-)
-
 @HiltViewModel
 class AddPodcastViewModel @Inject constructor(
-    private val podcastRepository: PodcastRepository
+    private val podcastRepository: PodcastRepository,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AddPodcastUiState())
+    private val defaultCountryOptions = listOf(
+        ChartOption(value = "de", label = context.getString(R.string.add_podcast_country_germany)),
+        ChartOption(value = "us", label = context.getString(R.string.add_podcast_country_united_states)),
+        ChartOption(value = "gb", label = context.getString(R.string.add_podcast_country_united_kingdom))
+    )
+    private val defaultCategoryOptions = listOf(
+        ChartOption(value = "all", label = context.getString(R.string.add_podcast_category_all)),
+        ChartOption(value = "1303", label = context.getString(R.string.add_podcast_category_comedy)),
+        ChartOption(value = "1489", label = context.getString(R.string.add_podcast_category_news))
+    )
+
+    private val _uiState = MutableStateFlow(
+        AddPodcastUiState(
+            chartCountries = defaultCountryOptions,
+            chartCategories = defaultCategoryOptions,
+            selectedChartCountry = defaultCountryOptions.first().value,
+            selectedChartCategory = defaultCategoryOptions.first().value
+        )
+    )
     val uiState: StateFlow<AddPodcastUiState> = _uiState.asStateFlow()
 
     init {
@@ -118,13 +128,13 @@ class AddPodcastViewModel @Inject constructor(
         val url = _uiState.value.query.trim()
 
         if (url.isBlank()) {
-            _uiState.update { it.copy(error = "Bitte gib eine Feed-URL oder einen Podcastnamen ein") }
+            _uiState.update { it.copy(error = context.getString(R.string.add_podcast_error_empty_input)) }
             return
         }
 
         if (!isLikelyFeedUrl(url)) {
             _uiState.update {
-                it.copy(error = "Waehle einen Podcast aus der Suche oder gib eine direkte Feed-URL ein")
+                it.copy(error = context.getString(R.string.add_podcast_error_choose_search_or_feed))
             }
             return
         }
@@ -159,14 +169,14 @@ class AddPodcastViewModel @Inject constructor(
                         onSuccess(podcastId)
                     } else {
                         _uiState.update {
-                            it.copy(error = "Podcast ist bereits auf dem Server abonniert, konnte lokal aber nicht gefunden werden")
+                            it.copy(error = context.getString(R.string.add_podcast_error_already_subscribed_missing_local))
                         }
                     }
                 } else {
-                    _uiState.update { it.copy(error = "Podcast konnte nicht hinzugefuegt werden") }
+                    _uiState.update { it.copy(error = context.getString(R.string.add_podcast_error_add_failed)) }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "Podcast konnte nicht hinzugefuegt werden") }
+                _uiState.update { it.copy(error = e.message ?: context.getString(R.string.add_podcast_error_add_failed)) }
             } finally {
                 _uiState.update {
                     it.copy(
@@ -248,7 +258,7 @@ class AddPodcastViewModel @Inject constructor(
                         searchResults = emptyList(),
                         searchPerformed = true,
                         isSearching = false,
-                        searchError = "Podcastsuche fehlgeschlagen"
+                        searchError = context.getString(R.string.add_podcast_error_search_failed)
                     )
                 }
             }
@@ -262,7 +272,19 @@ class AddPodcastViewModel @Inject constructor(
                 _uiState.update { currentState ->
                     currentState.copy(
                         chartCountries = if (options.countries.isNotEmpty()) options.countries else currentState.chartCountries,
-                        chartCategories = if (options.categories.isNotEmpty()) options.categories else currentState.chartCategories
+                        chartCategories = if (options.categories.isNotEmpty()) options.categories else currentState.chartCategories,
+                        selectedChartCountry = if (options.countries.any { option -> option.value == currentState.selectedChartCountry }) {
+                            currentState.selectedChartCountry
+                        } else {
+                            (options.countries.firstOrNull() ?: currentState.chartCountries.firstOrNull())?.value
+                                ?: currentState.selectedChartCountry
+                        },
+                        selectedChartCategory = if (options.categories.any { option -> option.value == currentState.selectedChartCategory }) {
+                            currentState.selectedChartCategory
+                        } else {
+                            (options.categories.firstOrNull() ?: currentState.chartCategories.firstOrNull())?.value
+                                ?: currentState.selectedChartCategory
+                        }
                     )
                 }
             } catch (_: Exception) {
@@ -297,7 +319,7 @@ class AddPodcastViewModel @Inject constructor(
                     it.copy(
                         chartResults = emptyList(),
                         isLoadingCharts = false,
-                        chartError = "Podcast-Charts konnten nicht geladen werden"
+                        chartError = context.getString(R.string.add_podcast_error_charts_failed)
                     )
                 }
             }

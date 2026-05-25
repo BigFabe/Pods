@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Headphones, Plus, Search, X } from 'lucide-react';
+import { useI18n } from '../../contexts/I18nContext';
 import ConnectedClients from './ConnectedClients';
 import './Navbar.css';
 
@@ -16,6 +17,7 @@ function getSearchPath(query: string): string {
 export default function Navbar() {
     const navigate = useNavigate();
     const location = useLocation();
+    const { t } = useI18n();
     const searchQuery = useMemo(() => {
         if (location.pathname !== '/search') {
             return '';
@@ -75,8 +77,8 @@ export default function Navbar() {
                     <input
                         type="search"
                         className="navbar-search-input"
-                        placeholder="Folgen durchsuchen"
-                        aria-label="Folgen durchsuchen"
+                        placeholder={t('navbar.searchPlaceholder')}
+                        aria-label={t('navbar.searchPlaceholder')}
                         value={searchValue}
                         onChange={(event) => setSearchValue(event.target.value)}
                     />
@@ -85,7 +87,7 @@ export default function Navbar() {
                             type="button"
                             className="navbar-search-clear"
                             onClick={handleClearSearch}
-                            aria-label="Suche leeren"
+                            aria-label={t('navbar.clearSearch')}
                         >
                             <X size={16} />
                         </button>
@@ -93,7 +95,7 @@ export default function Navbar() {
                     <button
                         type="submit"
                         className="navbar-search-submit"
-                        aria-label="Suche starten"
+                        aria-label={t('navbar.startSearch')}
                     >
                         <Search size={16} />
                     </button>
@@ -104,7 +106,7 @@ export default function Navbar() {
                     <button
                         className="btn btn-icon btn-ghost"
                         onClick={() => navigate('/add')}
-                        title="Podcast hinzufügen"
+                        title={t('navbar.addPodcast')}
                     >
                         <Plus size={22} />
                     </button>

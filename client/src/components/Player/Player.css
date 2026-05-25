@@ -1223,6 +1223,9 @@ html.theme-light .exp-bg {
 html.browser-firefox .audio-player {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    background: var(--color-bg-secondary);
+    box-shadow: var(--shadow-lg);
+    transition-property: background, border-color, box-shadow, color;
 }
 
 html.browser-firefox .exp-bg,

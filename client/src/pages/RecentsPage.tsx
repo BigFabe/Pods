@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, RotateCw } from 'lucide-react';
 import { podcastsApi } from '../services/api';
+import { useI18n } from '../contexts/I18nContext';
 import { usePlayerState, usePlayerControls } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { useProgressiveList } from '../hooks/useProgressiveList';
@@ -17,6 +18,7 @@ export default function RecentsPage() {
     const [loading, setLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+    const { t } = useI18n();
     const { currentEpisode } = usePlayerState();
     const { play } = usePlayerControls();
     const navigate = useNavigate();
@@ -78,15 +80,15 @@ export default function RecentsPage() {
                         <button className="btn btn-ghost btn-icon" onClick={() => navigate('/')}>
                             <ArrowLeft size={24} />
                         </button>
-                        <h2>Neue Folgen</h2>
+                        <h2>{t('recents.title')}</h2>
                     </div>
                     <button
                         className="btn btn-ghost btn-icon"
                         onClick={handleRefresh}
                         disabled={isRefreshing}
-                        title="Aktualisieren"
+                        title={t('common.refresh')}
                     >
-                        <RotateCw size={24} className={isRefreshing ? "spin-animation" : ""} />
+                        <RotateCw size={24} className={isRefreshing ? 'spin-animation' : ''} />
                     </button>
                 </div>
 
@@ -114,11 +116,11 @@ export default function RecentsPage() {
                 {!loading && hasMore && (
                     <div className="list-load-more-wrap">
                         <button className="btn btn-secondary" onClick={loadMore}>
-                            Mehr laden ({visibleCount}/{totalCount})
+                            {t('common.loadMore', { visibleCount, totalCount })}
                         </button>
                     </div>
                 )}
-                </div>
+            </div>
 
             {selectedEpisode && (
                 <EpisodeDescriptionModal

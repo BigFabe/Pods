@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     podcastsApi,
@@ -6,6 +6,7 @@ import {
     type PodcastChartResult,
     type PodcastSearchResult
 } from '../../services/api';
+import { useI18n } from '../../contexts/I18nContext';
 import { usePodcastLibrary } from '../../contexts/PodcastLibraryContext';
 import { parseOPML } from '../../utils/opmlParser';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
@@ -24,18 +25,6 @@ function isLikelyFeedUrl(value: string): boolean {
 const CHARTS_COUNTRY_STORAGE_KEY = 'podsi-charts-country';
 const CHARTS_CATEGORY_STORAGE_KEY = 'podsi-charts-category';
 const CHARTS_LIMIT = 100;
-
-const DEFAULT_COUNTRY_OPTIONS: ChartOption[] = [
-    { value: 'de', label: 'Deutschland' },
-    { value: 'us', label: 'United States' },
-    { value: 'gb', label: 'United Kingdom' }
-];
-
-const DEFAULT_CATEGORY_OPTIONS: ChartOption[] = [
-    { value: 'all', label: 'Alle Kategorien' },
-    { value: '1303', label: 'Comedy' },
-    { value: '1489', label: 'Nachrichten' }
-];
 
 function getStoredChartSetting(storageKey: string, fallback: string): string {
     if (typeof window === 'undefined') {
@@ -68,6 +57,18 @@ function normalizeStoredChartCategory(value: string): string {
 
 export default function AddPodcast() {
     const [searchParams, setSearchParams] = useSearchParams();
+    const { t } = useI18n();
+    const defaultCountryOptions = useMemo<ChartOption[]>(() => [
+        { value: 'de', label: t('addPodcast.countryGermany') },
+        { value: 'us', label: t('addPodcast.countryUnitedStates') },
+        { value: 'gb', label: t('addPodcast.countryUnitedKingdom') }
+    ], [t]);
+    const defaultCategoryOptions = useMemo<ChartOption[]>(() => [
+        { value: 'all', label: t('addPodcast.categoryAll') },
+        { value: '1303', label: t('addPodcast.categoryComedy') },
+        { value: '1489', label: t('addPodcast.categoryNews') }
+    ], [t]);
+
     const [podcastInput, setPodcastInput] = useState(() => searchParams.get('q') || '');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -77,8 +78,8 @@ export default function AddPodcast() {
     const [subscribingFeedUrl, setSubscribingFeedUrl] = useState<string | null>(null);
     const [subscribedFeedUrls, setSubscribedFeedUrls] = useState<string[]>([]);
 
-    const [chartCountries, setChartCountries] = useState<ChartOption[]>(DEFAULT_COUNTRY_OPTIONS);
-    const [chartCategories, setChartCategories] = useState<ChartOption[]>(DEFAULT_CATEGORY_OPTIONS);
+    const [chartCountries, setChartCountries] = useState<ChartOption[]>(defaultCountryOptions);
+    const [chartCategories, setChartCategories] = useState<ChartOption[]>(defaultCategoryOptions);
     const [chartCountry, setChartCountry] = useState(() => getStoredChartSetting(CHARTS_COUNTRY_STORAGE_KEY, 'de'));
     const [chartCategory, setChartCategory] = useState(() => normalizeStoredChartCategory(getStoredChartSetting(CHARTS_CATEGORY_STORAGE_KEY, 'all')));
     const [chartResults, setChartResults] = useState<PodcastChartResult[]>([]);
@@ -91,6 +92,11 @@ export default function AddPodcast() {
     const location = useLocation();
     const { refreshPodcasts } = usePodcastLibrary();
     const restoredSearchKeyRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        setChartCountries((current) => (current.length > 0 ? current : defaultCountryOptions));
+        setChartCategories((current) => (current.length > 0 ? current : defaultCategoryOptions));
+    }, [defaultCategoryOptions, defaultCountryOptions]);
 
     const updateSearchQueryParams = useCallback((query: string, searched: boolean) => {
         const nextSearchParams = new URLSearchParams(searchParams);
@@ -148,16 +154,16 @@ export default function AddPodcast() {
             setSearchPerformed(true);
 
             if (results.length === 0) {
-                setError('Keine Podcasts gefunden. Probiere einen anderen Suchbegriff oder nutze die Feed-URL.');
+                setError(t('addPodcast.noResults'));
             }
         } catch (err: any) {
-            setError(err.response?.data?.error || 'Podcast konnte nicht gesucht werden');
+            setError(err.response?.data?.error || t('addPodcast.searchFailed'));
             setSearchResults([]);
             setSearchPerformed(true);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         const loadChartOptions = async () => {
@@ -173,11 +179,13 @@ export default function AddPodcast() {
                 }
             } catch (err: any) {
                 console.error('Failed to load chart options:', err);
+                setChartCountries(defaultCountryOptions);
+                setChartCategories(defaultCategoryOptions);
             }
         };
 
-        loadChartOptions();
-    }, []);
+        void loadChartOptions();
+    }, [defaultCategoryOptions, defaultCountryOptions]);
 
     useEffect(() => {
         if (!chartCountries.some((country) => country.value === chartCountry)) {
@@ -216,15 +224,15 @@ export default function AddPodcast() {
                 const payload = await podcastsApi.getCharts(chartCountry, chartCategory, CHARTS_LIMIT);
                 setChartResults(payload.results || []);
             } catch (err: any) {
-                setChartError(err.response?.data?.error || 'Charts konnten nicht geladen werden');
+                setChartError(err.response?.data?.error || t('addPodcast.chartsFailed'));
                 setChartResults([]);
             } finally {
                 setLoadingCharts(false);
             }
         };
 
-        loadCharts();
-    }, [chartCountry, chartCategory]);
+        void loadCharts();
+    }, [chartCountry, chartCategory, t]);
 
     useEffect(() => {
         const query = searchParams.get('q')?.trim() || '';
@@ -258,16 +266,16 @@ export default function AddPodcast() {
             const response = await podcastsApi.subscribe(feedUrl);
             markFeedAsSubscribed(feedUrl, response.data.podcast.id);
             await refreshPodcasts();
-            setSuccessMessage('Podcast hinzugefügt.');
+            setSuccessMessage(t('addPodcast.added'));
         } catch (err: any) {
             if (err.response?.status === 409) {
                 markFeedAsSubscribed(feedUrl);
                 await refreshPodcasts();
-                setSuccessMessage('Podcast ist bereits abonniert.');
+                setSuccessMessage(t('addPodcast.alreadySubscribed'));
                 return;
             }
 
-            setError(err.response?.data?.error || 'Podcast konnte nicht hinzugefügt werden');
+            setError(err.response?.data?.error || t('addPodcast.addFailed'));
         } finally {
             setSubscribingFeedUrl(null);
         }
@@ -281,7 +289,7 @@ export default function AddPodcast() {
         const trimmedInput = podcastInput.trim();
 
         if (!trimmedInput) {
-            setError('Bitte gib eine RSS Feed URL oder einen Podcastnamen ein');
+            setError(t('addPodcast.emptyInput'));
             return;
         }
 
@@ -292,7 +300,7 @@ export default function AddPodcast() {
                 const response = await podcastsApi.subscribe(trimmedInput);
                 markFeedAsSubscribed(trimmedInput, response.data.podcast.id);
                 await refreshPodcasts();
-                setSuccessMessage('Podcast hinzugefügt.');
+                setSuccessMessage(t('addPodcast.added'));
                 setPodcastInput('');
                 setSearchResults([]);
                 setSearchPerformed(false);
@@ -302,7 +310,7 @@ export default function AddPodcast() {
                 if (err.response?.status === 409) {
                     markFeedAsSubscribed(trimmedInput);
                     await refreshPodcasts();
-                    setSuccessMessage('Podcast ist bereits abonniert.');
+                    setSuccessMessage(t('addPodcast.alreadySubscribed'));
                     setPodcastInput('');
                     setSearchResults([]);
                     setSearchPerformed(false);
@@ -311,7 +319,7 @@ export default function AddPodcast() {
                     return;
                 }
 
-                setError(err.response?.data?.error || 'Podcast konnte nicht hinzugefügt werden');
+                setError(err.response?.data?.error || t('addPodcast.addFailed'));
             } finally {
                 setLoading(false);
             }
@@ -333,14 +341,10 @@ export default function AddPodcast() {
         setImportProgress({ current: 0, total: 0, success: 0, failed: 0 });
 
         try {
-            // Read file content
             const content = await file.text();
-
-            // Parse OPML
             const feeds = parseOPML(content);
             setImportProgress({ current: 0, total: feeds.length, success: 0, failed: 0 });
 
-            // Subscribe to each feed
             let success = 0;
             let failed = 0;
 
@@ -350,7 +354,6 @@ export default function AddPodcast() {
                     await podcastsApi.subscribe(feed.feedUrl);
                     success++;
                 } catch (err: any) {
-                    // Ignore "already subscribed" errors
                     if (err.response?.status === 409) {
                         success++;
                     } else {
@@ -360,13 +363,22 @@ export default function AddPodcast() {
                 }
                 setImportProgress({ current: i + 1, total: feeds.length, success, failed });
             }
+
             setImporting(false);
             await refreshPodcasts();
-            setSuccessMessage(`Import abgeschlossen: ${success} erfolgreich${failed > 0 ? `, ${failed} fehlgeschlagen` : ''}.`);
+            setSuccessMessage(
+                t('addPodcast.importFinished', {
+                    success,
+                    failedSuffix: failed > 0 ? `, ${failed} ${t('addPodcast.importFailedProgress', { count: failed }).split(' ').slice(1).join(' ')}` : '',
+                })
+            );
             e.target.value = '';
-
         } catch (err: any) {
-            setError(err.message || 'OPML-Datei konnte nicht gelesen werden');
+            if (err.message === 'No podcast feeds found in OPML file') {
+                setError(t('addPodcast.importNoFeeds'));
+            } else {
+                setError(err.message || t('addPodcast.importReadFailed'));
+            }
             setImporting(false);
         }
     };
@@ -374,16 +386,16 @@ export default function AddPodcast() {
     const isDisabled = loading || importing;
     const isInputFeedUrl = isLikelyFeedUrl(podcastInput.trim());
     const submitLabel = loading
-        ? (isInputFeedUrl ? 'Wird hinzugefügt...' : 'Suche läuft...')
-        : (isInputFeedUrl ? 'Per Feed hinzufügen' : 'Podcast suchen');
+        ? (isInputFeedUrl ? t('addPodcast.adding') : t('addPodcast.searching'))
+        : (isInputFeedUrl ? t('addPodcast.addByFeed') : t('addPodcast.search'));
 
     return (
         <div className="add-podcast-page">
             <div className="add-podcast-layout">
                 <div className="add-podcast-card glass fade-in">
                     <div className="add-podcast-header">
-                        <h2>Podcast hinzufügen</h2>
-                        <p>Füge einen Podcast per RSS Feed URL oder Name hinzu, oder importiere per OPML</p>
+                        <h2>{t('addPodcast.title')}</h2>
+                        <p>{t('addPodcast.copy')}</p>
                     </div>
 
                     <form onSubmit={handleSubmit} className="add-podcast-form">
@@ -401,7 +413,7 @@ export default function AddPodcast() {
 
                         {importing && (
                             <div className="import-progress">
-                                <h4>📦 Importiere Podcasts...</h4>
+                                <h4>{t('addPodcast.importingTitle')}</h4>
                                 <div className="progress-bar">
                                     <div
                                         className="import-progress-fill"
@@ -410,14 +422,14 @@ export default function AddPodcast() {
                                 </div>
                                 <p className="progress-text">
                                     {importProgress.current} / {importProgress.total}
-                                    {' '} - ✅ {importProgress.success} erfolgreich
-                                    {importProgress.failed > 0 && `, ❌ ${importProgress.failed} fehlgeschlagen`}
+                                    {' '} - {t('addPodcast.importSuccessProgress', { count: importProgress.success })}
+                                    {importProgress.failed > 0 && `, ${t('addPodcast.importFailedProgress', { count: importProgress.failed })}`}
                                 </p>
                             </div>
                         )}
 
                         <div className="form-group">
-                            <label htmlFor="podcastInput">RSS Feed URL oder Podcastname</label>
+                            <label htmlFor="podcastInput">{t('addPodcast.inputLabel')}</label>
                             <input
                                 id="podcastInput"
                                 type="text"
@@ -432,14 +444,14 @@ export default function AddPodcast() {
                                     restoredSearchKeyRef.current = null;
                                     updateSearchQueryParams(nextValue.trim(), false);
                                 }}
-                                placeholder="z. B. Lage der Nation oder https://.../feed.xml"
+                                placeholder={t('addPodcast.inputPlaceholder')}
                                 disabled={isDisabled}
                             />
                         </div>
 
                         {searchPerformed && !importing && (
                             <div className="search-results">
-                                <h4>{searchResults.length > 0 ? 'Suchergebnisse' : 'Keine Treffer'}</h4>
+                                <h4>{searchResults.length > 0 ? t('addPodcast.results') : t('addPodcast.noMatches')}</h4>
 
                                 {searchResults.length > 0 && (
                                     <ul className="search-results-list">
@@ -448,8 +460,8 @@ export default function AddPodcast() {
                                             const isPending = subscribingFeedUrl === result.feedUrl;
                                             const buttonDisabled = isSubscribed || isPending || isDisabled;
                                             const buttonLabel = isSubscribed
-                                                ? 'Abonniert'
-                                                : (isPending ? 'Wird hinzugefügt...' : 'Abonnieren');
+                                                ? t('common.subscribed')
+                                                : (isPending ? t('addPodcast.adding') : t('common.subscribe'));
                                             const buttonClass = isSubscribed ? 'btn-secondary' : 'btn-primary';
 
                                             return (
@@ -458,19 +470,19 @@ export default function AddPodcast() {
                                                         type="button"
                                                         className="chart-result-main"
                                                         onClick={() => openPodcastDetails(result.feedUrl, result.subscribedPodcastId)}
-                                                        aria-label={`${result.title} öffnen`}
+                                                        aria-label={t('addPodcast.openResult', { title: result.title })}
                                                     >
                                                         {result.image ? (
                                                             <ProgressiveImage
-                                                                 src={getOptimizedImageUrl(result.image, 128)}
-                                                                 placeholderSrc={getOptimizedImageUrl(result.image, 32)}
-                                                                 alt=""
-                                                                 className="search-result-cover"
-                                                                 srcSet={getOptimizedImageSrcSet(result.image, [64, 96, 128])}
-                                                                 sizes="52px"
-                                                                 loading="lazy"
-                                                                 decoding="async"
-                                                                 fetchPriority="low"
+                                                                src={getOptimizedImageUrl(result.image, 128)}
+                                                                placeholderSrc={getOptimizedImageUrl(result.image, 32)}
+                                                                alt=""
+                                                                className="search-result-cover"
+                                                                srcSet={getOptimizedImageSrcSet(result.image, [64, 96, 128])}
+                                                                sizes="52px"
+                                                                loading="lazy"
+                                                                decoding="async"
+                                                                fetchPriority="low"
                                                                 width={52}
                                                                 height={52}
                                                             />
@@ -502,11 +514,11 @@ export default function AddPodcast() {
                         )}
 
                         <div className="form-divider">
-                            <span>oder</span>
+                            <span>{t('addPodcast.or')}</span>
                         </div>
 
                         <div className="form-group">
-                            <label htmlFor="opmlFile">OPML-Datei importieren</label>
+                            <label htmlFor="opmlFile">{t('addPodcast.importOpml')}</label>
                             <div className="file-upload-wrapper">
                                 <input
                                     id="opmlFile"
@@ -517,12 +529,10 @@ export default function AddPodcast() {
                                     className="file-input"
                                 />
                                 <label htmlFor="opmlFile" className={`file-upload-button ${isDisabled ? 'disabled' : ''}`}>
-                                    <span>OPML-Datei wählen</span>
+                                    <span>{t('addPodcast.chooseOpml')}</span>
                                 </label>
                             </div>
-                            <span className="input-hint">
-                                Importiere alle deine Podcast-Abos aus einer OPML-Datei
-                            </span>
+                            <span className="input-hint">{t('addPodcast.importHint')}</span>
                         </div>
 
                         <div className="form-actions">
@@ -532,7 +542,7 @@ export default function AddPodcast() {
                                 onClick={() => navigate('/')}
                                 disabled={isDisabled}
                             >
-                                Abbrechen
+                                {t('addPodcast.cancel')}
                             </button>
                             <button
                                 type="submit"
@@ -548,13 +558,13 @@ export default function AddPodcast() {
                 <section className="charts-card add-podcast-card glass fade-in section-delay-1">
                     <div className="charts-content">
                         <div className="charts-header">
-                            <h4>Podcast Charts</h4>
+                            <h4>{t('addPodcast.chartsTitle')}</h4>
                             <span>Top {CHARTS_LIMIT}</span>
                         </div>
 
                         <div className="charts-filters">
                             <div className="form-group charts-filter">
-                                <label htmlFor="chartCountry">Land</label>
+                                <label htmlFor="chartCountry">{t('addPodcast.country')}</label>
                                 <select
                                     id="chartCountry"
                                     className="input"
@@ -571,7 +581,7 @@ export default function AddPodcast() {
                             </div>
 
                             <div className="form-group charts-filter">
-                                <label htmlFor="chartCategory">Kategorie</label>
+                                <label htmlFor="chartCategory">{t('addPodcast.category')}</label>
                                 <select
                                     id="chartCategory"
                                     className="input"
@@ -591,7 +601,7 @@ export default function AddPodcast() {
                         {chartError && <div className="error-message">{chartError}</div>}
 
                         {loadingCharts ? (
-                            <p className="charts-loading">Charts werden geladen...</p>
+                            <p className="charts-loading">{t('addPodcast.chartsLoading')}</p>
                         ) : (
                             <ul className="search-results-list charts-results-list">
                                 {chartResults.map((result) => {
@@ -602,13 +612,13 @@ export default function AddPodcast() {
                                         || (result.feedUrl !== null && subscribingFeedUrl === result.feedUrl)
                                         || importing;
 
-                                    let buttonLabel = 'Abonnieren';
+                                    let buttonLabel = t('common.subscribe');
                                     if (isSubscribed) {
-                                        buttonLabel = 'Abonniert';
+                                        buttonLabel = t('common.subscribed');
                                     } else if (!hasFeedUrl) {
-                                        buttonLabel = 'Kein Feed';
+                                        buttonLabel = t('common.noFeed');
                                     } else if (result.feedUrl !== null && subscribingFeedUrl === result.feedUrl) {
-                                        buttonLabel = 'Wird hinzugefügt...';
+                                        buttonLabel = t('addPodcast.adding');
                                     }
 
                                     return (
@@ -623,22 +633,22 @@ export default function AddPodcast() {
 
                                                     openPodcastDetails(result.feedUrl, result.subscribedPodcastId);
                                                 }}
-                                                aria-label={`${result.title} öffnen`}
+                                                aria-label={t('addPodcast.openResult', { title: result.title })}
                                                 disabled={!result.feedUrl}
                                             >
                                                 <span className="chart-rank">#{result.rank}</span>
 
                                                 {result.image ? (
                                                     <ProgressiveImage
-                                                         src={getOptimizedImageUrl(result.image, 128)}
-                                                         placeholderSrc={getOptimizedImageUrl(result.image, 32)}
-                                                         alt=""
-                                                         className="search-result-cover"
-                                                         srcSet={getOptimizedImageSrcSet(result.image, [64, 96, 128])}
-                                                         sizes="52px"
-                                                         loading="lazy"
-                                                         decoding="async"
-                                                         fetchPriority="low"
+                                                        src={getOptimizedImageUrl(result.image, 128)}
+                                                        placeholderSrc={getOptimizedImageUrl(result.image, 32)}
+                                                        alt=""
+                                                        className="search-result-cover"
+                                                        srcSet={getOptimizedImageSrcSet(result.image, [64, 96, 128])}
+                                                        sizes="52px"
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                        fetchPriority="low"
                                                         width={52}
                                                         height={52}
                                                     />
@@ -649,7 +659,7 @@ export default function AddPodcast() {
                                                 <div className="search-result-content">
                                                     <strong>{result.title}</strong>
                                                     {result.author && <span>{result.author}</span>}
-                                                    <small>{result.category || 'Podcast'}</small>
+                                                    <small>{result.category || t('common.podcast')}</small>
                                                 </div>
                                             </button>
 
@@ -675,7 +685,6 @@ export default function AddPodcast() {
                     </div>
                 </section>
             </div>
-
         </div>
     );
 }

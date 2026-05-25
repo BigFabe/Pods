@@ -15,12 +15,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.podcastclient.R
 import com.podcastclient.domain.model.Episode
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val CompletedEpisodeAlpha = 0.6f
 
@@ -151,7 +154,7 @@ fun EpisodeItem(
             IconButton(onClick = onPlayClick) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play"
+                    contentDescription = stringResource(if (isPlaying) R.string.common_pause else R.string.common_play)
                 )
             }
 
@@ -160,7 +163,7 @@ fun EpisodeItem(
                     IconButton(onClick = { showMenu = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More options"
+                            contentDescription = stringResource(R.string.episode_actions_more)
                         )
                     }
                     DropdownMenu(
@@ -169,7 +172,7 @@ fun EpisodeItem(
                     ) {
                         onMarkAsDone?.let {
                             DropdownMenuItem(
-                                text = { Text("Mark as Done") },
+                                text = { Text(stringResource(R.string.episode_actions_mark_done)) },
                                 onClick = {
                                     onMarkAsDone()
                                     showMenu = false
@@ -178,7 +181,7 @@ fun EpisodeItem(
                         }
                         if (episode.inListenLater && onRemoveFromListenLater != null) {
                             DropdownMenuItem(
-                                text = { Text("Remove from Listen Later") },
+                                text = { Text(stringResource(R.string.episode_actions_remove_listen_later)) },
                                 onClick = {
                                     onRemoveFromListenLater()
                                     showMenu = false
@@ -186,7 +189,7 @@ fun EpisodeItem(
                             )
                         } else if (onAddToListenLater != null) {
                             DropdownMenuItem(
-                                text = { Text("Add to Listen Later") },
+                                text = { Text(stringResource(R.string.episode_actions_add_listen_later)) },
                                 onClick = {
                                     onAddToListenLater()
                                     showMenu = false
@@ -195,7 +198,7 @@ fun EpisodeItem(
                         }
                         onResetProgress?.let {
                             DropdownMenuItem(
-                                text = { Text("Reset Progress") },
+                                text = { Text(stringResource(R.string.episode_actions_reset_progress)) },
                                 onClick = {
                                     onResetProgress()
                                     showMenu = false
@@ -318,7 +321,7 @@ fun EpisodeListItem(
                 IconButton(onClick = onPlayClick) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play"
+                        contentDescription = stringResource(if (isPlaying) R.string.common_pause else R.string.common_play)
                     )
                 }
                 if (hasListenLaterAction || onMarkAsDone != null || onResetProgress != null) {
@@ -326,7 +329,7 @@ fun EpisodeListItem(
                         IconButton(onClick = { showMenu = true }) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = "More options"
+                                contentDescription = stringResource(R.string.episode_actions_more)
                             )
                         }
                         DropdownMenu(
@@ -335,7 +338,7 @@ fun EpisodeListItem(
                         ) {
                             onMarkAsDone?.let {
                                 DropdownMenuItem(
-                                    text = { Text("Mark as Done") },
+                                    text = { Text(stringResource(R.string.episode_actions_mark_done)) },
                                     onClick = {
                                         onMarkAsDone()
                                         showMenu = false
@@ -344,7 +347,7 @@ fun EpisodeListItem(
                             }
                             if (episode.inListenLater && onRemoveFromListenLater != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Remove from Listen Later") },
+                                    text = { Text(stringResource(R.string.episode_actions_remove_listen_later)) },
                                     onClick = {
                                         onRemoveFromListenLater()
                                         showMenu = false
@@ -352,7 +355,7 @@ fun EpisodeListItem(
                                 )
                             } else if (onAddToListenLater != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Add to Listen Later") },
+                                    text = { Text(stringResource(R.string.episode_actions_add_listen_later)) },
                                     onClick = {
                                         onAddToListenLater()
                                         showMenu = false
@@ -361,7 +364,7 @@ fun EpisodeListItem(
                             }
                             onResetProgress?.let {
                                 DropdownMenuItem(
-                                    text = { Text("Reset Progress") },
+                                    text = { Text(stringResource(R.string.episode_actions_reset_progress)) },
                                     onClick = {
                                         onResetProgress()
                                         showMenu = false
@@ -379,7 +382,7 @@ fun EpisodeListItem(
 private fun formatDate(dateString: String): String {
     return try {
         val zonedDateTime = ZonedDateTime.parse(dateString)
-        zonedDateTime.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+        zonedDateTime.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
     } catch (e: Exception) {
         dateString.take(10)
     }

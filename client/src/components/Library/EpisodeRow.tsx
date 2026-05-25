@@ -1,6 +1,7 @@
 import React, { memo, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Play, Pause, Clock, Calendar, CheckCircle2 } from 'lucide-react';
+import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
 import { formatDuration, formatRelativeDate, formatTimeLeft, getProgress } from '../../utils/formatting';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
@@ -26,6 +27,7 @@ const EpisodeRow = memo(function EpisodeRow({
     showPlayButton = true
 }: EpisodeRowProps) {
     const navigate = useNavigate();
+    const { locale, t } = useI18n();
     const duration = episode.progress_duration || episode.duration;
     const progress = getProgress(episode.current_time, duration);
     const imageSource = episode.image_url || episode.podcast_image;
@@ -93,20 +95,20 @@ const EpisodeRow = memo(function EpisodeRow({
                 </h4>
                 <div className="episode-meta-row">
                     <span className="meta-item flex-center">
-                        <Calendar size={12} /> {formatRelativeDate(episode.pub_date)}
+                        <Calendar size={12} /> {formatRelativeDate(episode.pub_date, locale)}
                     </span>
                     <span className="meta-dot">•</span>
                     <span className="meta-item flex-center">
                         <Clock size={12} />{' '}
                         {showTimeLeft && episode.current_time
-                            ? formatTimeLeft(episode.current_time, duration)
+                            ? formatTimeLeft(episode.current_time, duration, locale)
                             : formatDuration(duration)}
                     </span>
                     {episode.completed && (
                         <>
                             <span className="meta-dot">•</span>
                             <span className="completed-badge flex-center">
-                                <CheckCircle2 size={12} /> Gehört
+                                <CheckCircle2 size={12} /> {t('completed.badge')}
                             </span>
                         </>
                     )}
@@ -124,6 +126,7 @@ const EpisodeRow = memo(function EpisodeRow({
                     type="button"
                     className="play-button-card"
                     onClick={handlePlayClick}
+                    aria-label={isPlaying ? t('common.pause') : t('common.play')}
                 >
                     {isPlaying ? (
                         <Pause size={18} strokeWidth={2.4} />

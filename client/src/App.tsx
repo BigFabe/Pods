@@ -1,11 +1,11 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { I18nProvider } from './contexts/I18nContext';
 import { PlayerProvider } from './contexts/PlayerContext';
 import { PodcastLibraryProvider } from './contexts/PodcastLibraryContext';
 import { ServerSettingsProvider } from './contexts/ServerSettingsContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import AudioPlayer from './components/Player/AudioPlayer';
-import DynamicBackground from './components/Background/DynamicBackground';
 import AppShell from './components/Layout/AppShell';
 import './styles/index.css';
 import './styles/app.css';
@@ -33,41 +33,42 @@ function RouteLoadingFallback() {
 
 function App() {
     return (
-        <ThemeProvider>
-            <ServerSettingsProvider>
-                <PlayerProvider>
-                    <PodcastLibraryProvider>
-                        <BrowserRouter
-                            future={{
-                                v7_startTransition: true,
-                                v7_relativeSplatPath: true,
-                            }}
-                        >
-                            <div className="app">
-                                <DynamicBackground />
-                                <Suspense fallback={<RouteLoadingFallback />}>
-                                    <Routes>
-                                        <Route element={<AppShell />}>
-                                            <Route path="/" element={<HomePage />} />
-                                            <Route path="/search" element={<SearchPage />} />
-                                            <Route path="/recents" element={<RecentsPage />} />
-                                            <Route path="/continue" element={<ContinueListeningPage />} />
-                                            <Route path="/listen-later" element={<ListenLaterPage />} />
-                                            <Route path="/settings" element={<SettingsPage />} />
-                                            <Route path="/completed" element={<CompletedEpisodesPage />} />
-                                            <Route path="/podcast/:podcastId" element={<PodcastPage />} />
-                                            <Route path="/add/podcast" element={<PodcastPreviewPage />} />
-                                            <Route path="/add" element={<AddPodcastPage />} />
-                                        </Route>
-                                    </Routes>
-                                </Suspense>
-                                <AudioPlayer />
-                            </div>
-                        </BrowserRouter>
-                    </PodcastLibraryProvider>
-                </PlayerProvider>
-            </ServerSettingsProvider>
-        </ThemeProvider>
+        <I18nProvider>
+            <ThemeProvider>
+                <ServerSettingsProvider>
+                    <PlayerProvider>
+                        <PodcastLibraryProvider>
+                            <BrowserRouter
+                                future={{
+                                    v7_startTransition: true,
+                                    v7_relativeSplatPath: true,
+                                }}
+                            >
+                                <div className="app">
+                                    <Suspense fallback={<RouteLoadingFallback />}>
+                                        <Routes>
+                                            <Route element={<AppShell />}>
+                                                <Route path="/" element={<HomePage />} />
+                                                <Route path="/search" element={<SearchPage />} />
+                                                <Route path="/recents" element={<RecentsPage />} />
+                                                <Route path="/continue" element={<ContinueListeningPage />} />
+                                                <Route path="/listen-later" element={<ListenLaterPage />} />
+                                                <Route path="/settings" element={<SettingsPage />} />
+                                                <Route path="/completed" element={<CompletedEpisodesPage />} />
+                                                <Route path="/podcast/:podcastId" element={<PodcastPage />} />
+                                                <Route path="/add/podcast" element={<PodcastPreviewPage />} />
+                                                <Route path="/add" element={<AddPodcastPage />} />
+                                            </Route>
+                                        </Routes>
+                                    </Suspense>
+                                    <AudioPlayer />
+                                </div>
+                            </BrowserRouter>
+                        </PodcastLibraryProvider>
+                    </PlayerProvider>
+                </ServerSettingsProvider>
+            </ThemeProvider>
+        </I18nProvider>
     );
 }
 

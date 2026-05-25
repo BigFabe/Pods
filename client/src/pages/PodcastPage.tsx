@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { podcastsApi } from '../services/api';
+import { useI18n } from '../contexts/I18nContext';
 import { usePodcastLibrary } from '../contexts/PodcastLibraryContext';
 import { usePlayerState, usePlayerControls } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
@@ -25,6 +26,7 @@ export default function PodcastPage() {
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+    const { t } = useI18n();
     const { refreshPodcasts } = usePodcastLibrary();
     const { currentEpisode } = usePlayerState();
     const { play } = usePlayerControls();
@@ -52,7 +54,6 @@ export default function PodcastPage() {
             ]);
             setPodcast(podcastResponse.data);
 
-            // Add podcast info to episodes for EpisodeRow
             const episodesWithPodcastInfo = episodesResponse.data.map((ep: Episode) => ({
                 ...ep,
                 podcast_id: podcastResponse.data.id,
@@ -77,7 +78,7 @@ export default function PodcastPage() {
     }, { enabled: !loading, enablePolling: false });
 
     const handleUnsubscribe = async () => {
-        if (!podcast || !confirm('Podcast wirklich löschen?')) return;
+        if (!podcast || !confirm(t('podcast.confirmDelete'))) return;
 
         try {
             await podcastsApi.unsubscribe(podcast.id);
@@ -114,9 +115,9 @@ export default function PodcastPage() {
     if (!podcast) {
         return (
             <div className="empty-state">
-                <h3>Podcast nicht gefunden</h3>
+                <h3>{t('podcast.notFound')}</h3>
                 <button className="btn btn-primary" onClick={() => navigate(backTo)}>
-                    Zurück zur Übersicht
+                    {t('podcast.backToOverview')}
                 </button>
             </div>
         );
@@ -136,7 +137,7 @@ export default function PodcastPage() {
                     </div>
 
                     <button className="btn btn-secondary" onClick={handleUnsubscribe}>
-                        Löschen
+                        {t('common.delete')}
                     </button>
                 </div>
 
@@ -158,7 +159,7 @@ export default function PodcastPage() {
                     <div className="podcast-header-info">
                         <div className="podcast-header-meta">
                             {podcast.author ? <p className="podcast-header-author">{podcast.author}</p> : null}
-                            <span className="podcast-header-stat">{episodes.length} Episoden</span>
+                            <span className="podcast-header-stat">{episodes.length} {t('common.episodes')}</span>
                         </div>
 
                         <div className="podcast-header-description">
@@ -170,7 +171,7 @@ export default function PodcastPage() {
                                     {podcast.description}
                                 </ReactMarkdown>
                             ) : (
-                                <p>Keine Beschreibung verfügbar.</p>
+                                <p>{t('common.noDescription')}</p>
                             )}
                         </div>
                     </div>
@@ -179,16 +180,14 @@ export default function PodcastPage() {
                 <section className="section-reveal section-delay-1">
                     <div className="episode-list podcast-episodes">
                         <div className="section-header podcast-episodes-header">
-                            <h3>Episoden</h3>
+                            <h3>{t('common.episodes')}</h3>
                             <span className="podcast-header-stat">{episodes.length}</span>
                         </div>
 
                         {episodes.length === 0 ? (
                             <div className="podcast-episodes-empty">
-                                <h3>Noch keine Episoden</h3>
-                                <p className="empty-state-copy">
-                                    Die Episoden dieses Podcasts sind noch nicht verfuegbar.
-                                </p>
+                                <h3>{t('podcast.noEpisodesYet')}</h3>
+                                <p className="empty-state-copy">{t('podcast.noEpisodesCopy')}</p>
                             </div>
                         ) : (
                             visibleItems.map((episode) => (
@@ -210,7 +209,7 @@ export default function PodcastPage() {
                 {hasMore && (
                     <div className="list-load-more-wrap">
                         <button className="btn btn-secondary" onClick={loadMore}>
-                            Mehr laden ({visibleCount}/{totalCount})
+                            {t('common.loadMore', { visibleCount, totalCount })}
                         </button>
                     </div>
                 )}

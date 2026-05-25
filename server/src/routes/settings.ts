@@ -19,7 +19,10 @@ import {
 const router = Router();
 
 const DEFAULT_ACCENT_COLOR = '#dc2626';
+const DEFAULT_APP_LANGUAGE = 'de';
 const MAX_DEVICE_NAME_LENGTH = 60;
+
+type AppLanguage = 'de' | 'en';
 
 function normalizeHexColor(value: string): string | null {
     const trimmed = value.trim();
@@ -32,6 +35,15 @@ function normalizeHexColor(value: string): string | null {
     }
 
     return `#${hex}`;
+}
+
+function normalizeAppLanguage(value: unknown): AppLanguage | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+
+    const normalized = value.trim().toLowerCase();
+    return normalized === 'de' || normalized === 'en' ? normalized : null;
 }
 
 router.get('/appearance', (_req: Request, res: Response) => {
@@ -67,6 +79,38 @@ router.put('/appearance', (req: Request, res: Response) => {
     } catch (error) {
         console.error('Failed to update appearance settings:', error);
         res.status(500).json({ error: 'Failed to update appearance settings' });
+    }
+});
+
+router.get('/language', (_req: Request, res: Response) => {
+    try {
+        const stored = dbGet('SELECT value FROM settings WHERE key = ?', ['app_language']);
+        const language = normalizeAppLanguage(stored?.value) ?? DEFAULT_APP_LANGUAGE;
+        res.json({ language });
+    } catch (error) {
+        console.error('Failed to load language settings:', error);
+        res.status(500).json({ error: 'Failed to load language settings' });
+    }
+});
+
+router.put('/language', (req: Request, res: Response) => {
+    try {
+        const { language } = req.body as { language?: unknown };
+        const normalizedLanguage = normalizeAppLanguage(language);
+
+        if (!normalizedLanguage) {
+            return res.status(400).json({ error: 'Language must be either "de" or "en"' });
+        }
+
+        dbRun(
+            'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+            ['app_language', normalizedLanguage]
+        );
+
+        res.json({ language: normalizedLanguage });
+    } catch (error) {
+        console.error('Failed to update language settings:', error);
+        res.status(500).json({ error: 'Failed to update language settings' });
     }
 });
 

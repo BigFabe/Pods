@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { playbackSettingsApi } from '../services/api';
+import { useI18n } from './I18nContext';
 
 const DEFAULT_COMPLETION_THRESHOLD_PERCENT = 95;
 const DEFAULT_PLAYBACK_RATE = 1;
@@ -17,6 +18,7 @@ type ServerSettingsContextValue = {
 const ServerSettingsContext = createContext<ServerSettingsContextValue | undefined>(undefined);
 
 export function ServerSettingsProvider({ children }: { children: ReactNode }) {
+    const { t } = useI18n();
     const [completionThresholdPercent, setCompletionThresholdPercent] = useState(DEFAULT_COMPLETION_THRESHOLD_PERCENT);
     const [defaultPlaybackRate, setDefaultPlaybackRate] = useState(DEFAULT_PLAYBACK_RATE);
     const [isPlaybackSettingsLoading, setIsPlaybackSettingsLoading] = useState(true);
@@ -39,7 +41,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
             } catch (error) {
                 console.error('Failed to load playback settings:', error);
                 if (isMounted) {
-                    setPlaybackSettingsError('Wiedergabe-Einstellungen konnten nicht geladen werden.');
+                    setPlaybackSettingsError(t('settings.playbackLoadError'));
                 }
             } finally {
                 if (isMounted) {
@@ -53,7 +55,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [t]);
 
     const updateCompletionThresholdPercent = async (value: number) => {
         setIsPlaybackSettingsSaving(true);
@@ -65,7 +67,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
             setDefaultPlaybackRate(settings.defaultPlaybackRate);
         } catch (error) {
             console.error('Failed to update playback settings:', error);
-            setPlaybackSettingsError('Wiedergabe-Einstellungen konnten nicht gespeichert werden.');
+            setPlaybackSettingsError(t('settings.playbackSaveError'));
             throw error;
         } finally {
             setIsPlaybackSettingsSaving(false);
@@ -82,7 +84,7 @@ export function ServerSettingsProvider({ children }: { children: ReactNode }) {
             setDefaultPlaybackRate(settings.defaultPlaybackRate);
         } catch (error) {
             console.error('Failed to update playback settings:', error);
-            setPlaybackSettingsError('Wiedergabe-Einstellungen konnten nicht gespeichert werden.');
+            setPlaybackSettingsError(t('settings.playbackSaveError'));
             throw error;
         } finally {
             setIsPlaybackSettingsSaving(false);

@@ -12,6 +12,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.podcastclient.R
 import com.podcastclient.data.repository.ProgressSyncService
 import com.podcastclient.data.repository.SettingsRepository
 import com.podcastclient.domain.model.EpisodeChapter
@@ -125,7 +126,7 @@ class PlaybackController @Inject constructor(
 
             val mediaMetadata = MediaMetadata.Builder()
                 .setTitle(episode.title)
-                .setArtist(episode.podcastTitle ?: "Unknown Podcast")
+                .setArtist(episode.podcastTitle ?: context.getString(R.string.media_unknown_podcast))
                 .setArtworkUri(episode.displayImageUrl?.let { android.net.Uri.parse(it) })
                 .build()
 

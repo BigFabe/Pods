@@ -71,6 +71,10 @@ export interface AppearanceSettings {
     accentColor: string;
 }
 
+export interface LanguageSettings {
+    language: 'de' | 'en';
+}
+
 export interface PlaybackSettings {
     completionThresholdPercent: number;
     defaultPlaybackRate: number;
@@ -217,6 +221,18 @@ export const appearanceApi = {
 
     update: (accentColor: string) =>
         api.put('/settings/appearance', { accentColor })
+};
+
+export const languageSettingsApi = {
+    get: async (): Promise<LanguageSettings> => {
+        const response = await api.get('/settings/language');
+        return response.data;
+    },
+
+    update: async (language: LanguageSettings['language']): Promise<LanguageSettings> => {
+        const response = await api.put('/settings/language', { language });
+        return response.data;
+    }
 };
 
 export const playbackSettingsApi = {

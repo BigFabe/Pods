@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { podcastsApi } from '../services/api';
+import { useI18n } from '../contexts/I18nContext';
 import { useServerSettings } from '../contexts/ServerSettingsContext';
 import { usePlayerState, usePlayerTime, usePlayerControls } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
@@ -14,6 +15,7 @@ import '../components/Library/Library.css';
 
 export default function ListenLaterPage() {
     const { completionThresholdPercent } = useServerSettings();
+    const { t } = useI18n();
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
@@ -92,7 +94,7 @@ export default function ListenLaterPage() {
                         <button className="btn btn-ghost btn-icon" onClick={() => navigate('/')}>
                             <ArrowLeft size={24} />
                         </button>
-                        <h2>Später Hören</h2>
+                        <h2>{t('listenLater.title')}</h2>
                     </div>
                 </div>
 
@@ -103,10 +105,8 @@ export default function ListenLaterPage() {
                 ) : episodes.length === 0 ? (
                     <div className="empty-state">
                         <div className="empty-icon">🔖</div>
-                        <h3>Keine Episoden gespeichert</h3>
-                        <p className="empty-state-copy">
-                            Klicke auf das Lesezeichen-Symbol bei einer Episode, um sie hier zu speichern.
-                        </p>
+                        <h3>{t('listenLater.emptyTitle')}</h3>
+                        <p className="empty-state-copy">{t('listenLater.emptyCopy')}</p>
                     </div>
                 ) : (
                     <div className="episode-list listen-later-list section-reveal">
@@ -138,7 +138,7 @@ export default function ListenLaterPage() {
                 {!loading && hasMore && (
                     <div className="list-load-more-wrap">
                         <button className="btn btn-secondary" onClick={loadMore}>
-                            Mehr laden ({visibleCount}/{totalCount})
+                            {t('common.loadMore', { visibleCount, totalCount })}
                         </button>
                     </div>
                 )}

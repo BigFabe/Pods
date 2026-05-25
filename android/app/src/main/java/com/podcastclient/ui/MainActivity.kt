@@ -4,10 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -15,16 +16,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.podcastclient.data.repository.AppLanguage
 import com.podcastclient.data.repository.AppearanceMode
 import com.podcastclient.data.repository.EpisodeSyncWorker
+import com.podcastclient.data.repository.LanguageSettingsRepository
 import com.podcastclient.data.repository.ProgressSyncService
 import com.podcastclient.data.repository.SettingsRepository
 import com.podcastclient.media.PlaybackController
@@ -34,9 +39,11 @@ import com.podcastclient.ui.theme.PodcastClientTheme
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var playbackController: PlaybackController
@@ -46,6 +53,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var progressSyncService: ProgressSyncService
+
+    @Inject
+    lateinit var languageSettingsRepository: LanguageSettingsRepository
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -57,9 +67,21 @@ class MainActivity : ComponentActivity() {
 
         requestNotificationPermission()
 
+        val cachedLanguage = kotlinx.coroutines.runBlocking {
+            settingsRepository.getAppLanguageSync()
+        }
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(cachedLanguage.code))
+
         playbackController.initialize()
 
         scheduleEpisodeSync()
+
+        lifecycleScope.launch {
+            val serverUrl = settingsRepository.serverUrl.first()
+            if (serverUrl.isNotBlank()) {
+                runCatching { languageSettingsRepository.refreshAppLanguage() }
+            }
+        }
 
         // Start/stop progress sync based on lifecycle
         lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -74,7 +96,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val appearanceMode by settingsRepository.appearanceMode.collectAsState(initial = AppearanceMode.SYSTEM)
+            val appLanguage by settingsRepository.appLanguage.collectAsState(initial = cachedLanguage)
             val setupCompleted by settingsRepository.setupCompleted.collectAsState(initial = false)
+
+            LaunchedEffect(appLanguage) {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(appLanguage.code))
+            }
+
             val darkTheme = when (appearanceMode) {
                 AppearanceMode.SYSTEM -> isSystemInDarkTheme()
                 AppearanceMode.LIGHT -> false

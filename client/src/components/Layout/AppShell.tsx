@@ -2,46 +2,48 @@ import { Bookmark, History, House, PlayCircle, SlidersHorizontal } from 'lucide-
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import Navbar from '../Navbar/Navbar';
 import { usePodcastLibrary } from '../../contexts/PodcastLibraryContext';
+import { useI18n } from '../../contexts/I18nContext';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import ProgressiveImage from '../Common/ProgressiveImage';
 import './AppShell.css';
 
 function LibrarySidebar() {
     const { podcasts, loading } = usePodcastLibrary();
+    const { locale, t } = useI18n();
     const sortedPodcasts = [...podcasts].sort((a, b) =>
-        a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })
+        a.title.localeCompare(b.title, locale, { sensitivity: 'base' })
     );
     const shortcuts = [
         {
             to: '/',
-            label: 'Home',
+            label: t('common.home'),
             icon: House,
         },
         {
             to: '/continue',
-            label: 'Weiterhören',
+            label: t('nav.continue'),
             icon: PlayCircle,
         },
         {
             to: '/listen-later',
-            label: 'Später hören',
+            label: t('nav.listenLater'),
             icon: Bookmark,
         },
         {
             to: '/completed',
-            label: 'Verlauf',
+            label: t('nav.history'),
             icon: History,
         },
         {
             to: '/settings',
-            label: 'Einstellungen',
+            label: t('nav.settings'),
             icon: SlidersHorizontal,
         },
     ];
 
     return (
-        <aside className="library-sidebar" aria-label="Podcasts">
-            <div className="library-sidebar-shortcuts" aria-label="Schnellzugriffe">
+        <aside className="library-sidebar" aria-label={t('nav.podcasts')}>
+            <div className="library-sidebar-shortcuts" aria-label={t('nav.shortcuts')}>
                 {shortcuts.map(({ to, label, icon: Icon }) => {
                     return (
                         <NavLink
@@ -60,7 +62,7 @@ function LibrarySidebar() {
             </div>
 
             <div className="library-sidebar-header">
-                <h2 className="library-sidebar-title">Podcasts</h2>
+                <h2 className="library-sidebar-title">{t('nav.podcasts')}</h2>
                 <span className="library-sidebar-count">{podcasts.length}</span>
             </div>
 
@@ -70,7 +72,7 @@ function LibrarySidebar() {
                         <div className="spinner"></div>
                     </div>
                 ) : sortedPodcasts.length === 0 ? (
-                    <p className="library-sidebar-empty">Noch keine Podcasts abonniert.</p>
+                    <p className="library-sidebar-empty">{t('nav.noPodcasts')}</p>
                 ) : (
                     sortedPodcasts.map((podcast) => {
                         const podcastPath = `/podcast/${podcast.id}`;

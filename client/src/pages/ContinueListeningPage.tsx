@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { podcastsApi } from '../services/api';
+import { useI18n } from '../contexts/I18nContext';
 import { usePlayerState, usePlayerControls } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { useProgressiveList } from '../hooks/useProgressiveList';
@@ -15,6 +16,7 @@ export default function ContinueListeningPage() {
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+    const { t } = useI18n();
     const { currentEpisode } = usePlayerState();
     const { play } = usePlayerControls();
     const navigate = useNavigate();
@@ -64,7 +66,7 @@ export default function ContinueListeningPage() {
                         <button className="btn btn-ghost btn-icon" onClick={() => navigate('/')}>
                             <ArrowLeft size={24} />
                         </button>
-                        <h2>Weiterhören</h2>
+                        <h2>{t('continue.title')}</h2>
                     </div>
                 </div>
 
@@ -75,10 +77,8 @@ export default function ContinueListeningPage() {
                 ) : episodes.length === 0 ? (
                     <div className="empty-state">
                         <div className="empty-icon">🎧</div>
-                        <h3>Keine begonnenen Episoden</h3>
-                        <p className="empty-state-copy">
-                            Starte eine Episode, um hier weiterhören zu können.
-                        </p>
+                        <h3>{t('continue.emptyTitle')}</h3>
+                        <p className="empty-state-copy">{t('continue.emptyCopy')}</p>
                     </div>
                 ) : (
                     <div className="episode-list continue-list section-reveal">
@@ -101,7 +101,7 @@ export default function ContinueListeningPage() {
                 {!loading && hasMore && (
                     <div className="list-load-more-wrap">
                         <button className="btn btn-secondary" onClick={loadMore}>
-                            Mehr laden ({visibleCount}/{totalCount})
+                            {t('common.loadMore', { visibleCount, totalCount })}
                         </button>
                     </div>
                 )}

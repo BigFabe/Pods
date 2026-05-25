@@ -10,8 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.podcastclient.R
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
@@ -35,10 +37,10 @@ fun CompletedScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text("Fertig gehört") },
+                title = { Text(stringResource(R.string.completed_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -69,12 +71,12 @@ fun CompletedScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Keine fertig gehörten Episoden",
+                        text = stringResource(R.string.completed_empty_title),
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Episoden, die du zu Ende gehört hast, erscheinen hier",
+                        text = stringResource(R.string.completed_empty_copy),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

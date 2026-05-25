@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { usePlayer } from '../../contexts/PlayerContext';
+import { useI18n } from '../../contexts/I18nContext';
 import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, X, Bookmark, BookmarkCheck, ChevronDown, Info } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
 import { liveSync } from '../../services/liveSync';
@@ -21,6 +22,7 @@ export default function AudioPlayer() {
         setPlaybackRate,
         setVolume
     } = usePlayer();
+    const { t } = useI18n();
 
     const [showDescription, setShowDescription] = useState(false);
     const [isInListenLater, setIsInListenLater] = useState(false);
@@ -28,7 +30,6 @@ export default function AudioPlayer() {
     const [isClosingExpanded, setIsClosingExpanded] = useState(false);
     const expRef = useRef<HTMLDivElement>(null);
 
-    // Check listen later status when episode changes
     useEffect(() => {
         if (currentEpisode?.id) {
             podcastsApi.isInListenLater(currentEpisode.id)
@@ -61,6 +62,23 @@ export default function AudioPlayer() {
         }
     }, [currentEpisode]);
 
+    const closeExpandedPlayer = useCallback(() => {
+        if (isClosingExpanded) return;
+        setIsClosingExpanded(true);
+        const el = expRef.current;
+        if (el) {
+            const onEnd = () => {
+                setIsExpandedPlayerOpen(false);
+                setIsClosingExpanded(false);
+                el.removeEventListener('animationend', onEnd);
+            };
+            el.addEventListener('animationend', onEnd);
+        } else {
+            setIsExpandedPlayerOpen(false);
+            setIsClosingExpanded(false);
+        }
+    }, [isClosingExpanded]);
+
     useEffect(() => {
         if (!isExpandedPlayerOpen) return;
 
@@ -82,8 +100,7 @@ export default function AudioPlayer() {
             document.body.style.paddingRight = previousPaddingRight;
             window.removeEventListener('keydown', handleEscape);
         };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isExpandedPlayerOpen]);
+    }, [closeExpandedPlayer, isExpandedPlayerOpen]);
 
     const toggleListenLater = async () => {
         if (!currentEpisode) return;
@@ -143,24 +160,6 @@ export default function AudioPlayer() {
         setIsExpandedPlayerOpen(true);
     }, []);
 
-    const closeExpandedPlayer = useCallback(() => {
-        if (isClosingExpanded) return;
-        setIsClosingExpanded(true);
-        // Wait for the slide-down animation to finish, then unmount
-        const el = expRef.current;
-        if (el) {
-            const onEnd = () => {
-                setIsExpandedPlayerOpen(false);
-                setIsClosingExpanded(false);
-                el.removeEventListener('animationend', onEnd);
-            };
-            el.addEventListener('animationend', onEnd);
-        } else {
-            setIsExpandedPlayerOpen(false);
-            setIsClosingExpanded(false);
-        }
-    }, [isClosingExpanded]);
-
     const handleMiniPlayerClick = (event: React.MouseEvent<HTMLDivElement>) => {
         const target = event.target as HTMLElement;
         if (target.closest('button, input, a')) {
@@ -199,16 +198,16 @@ export default function AudioPlayer() {
     const episodeImageLargePlaceholder = getOptimizedImageUrl(sourceImage, 64) || episodeImagePlaceholder;
     const episodeImageSrcSet = getOptimizedImageSrcSet(sourceImage, [56, 112, 160]);
     const episodeImageLargeSrcSet = getOptimizedImageSrcSet(sourceImage, [160, 320, 480, 640]);
+    const listenLaterLabel = isInListenLater ? t('listenLater.remove') : t('listenLater.add');
 
     return (
         <>
             <div className="audio-player" onClick={handleMiniPlayerClick}>
                 <div className="player-content">
-                    {/* Episode image opens expanded player */}
                     <button
                         className="player-image-wrapper"
                         onClick={openExpandedPlayer}
-                        title="Player öffnen"
+                        title={t('player.open')}
                     >
                         <ProgressiveImage
                             src={episodeImage}
@@ -255,29 +254,30 @@ export default function AudioPlayer() {
                             <button
                                 className={`btn-icon btn-ghost listen-later-btn ${isInListenLater ? 'active' : ''}`}
                                 onClick={toggleListenLater}
-                                title={isInListenLater ? 'Aus Später Hören entfernen' : 'Zu Später Hören hinzufügen'}
+                                title={listenLaterLabel}
+                                aria-label={listenLaterLabel}
                             >
                                 {isInListenLater ? <BookmarkCheck size={20} /> : <Bookmark size={20} />}
                             </button>
 
-                            <button className="btn-icon btn-ghost" onClick={skipBackward} title="15 Sekunden zurück">
+                            <button className="btn-icon btn-ghost" onClick={skipBackward} title={t('player.back15')} aria-label={t('player.back15')}>
                                 <SkipBack size={24} />
                             </button>
 
-                            <button className="play-button-main" onClick={togglePlay}>
+                            <button className="play-button-main" onClick={togglePlay} aria-label={isPlaying ? t('common.pause') : t('common.play')}>
                                 {isPlaying ? <Pause size={32} fill="currentColor" /> : <Play size={32} fill="currentColor" />}
                             </button>
 
-                            <button className="btn-icon btn-ghost" onClick={skipForward} title="30 Sekunden vor">
+                            <button className="btn-icon btn-ghost" onClick={skipForward} title={t('player.forward30')} aria-label={t('player.forward30')}>
                                 <SkipForward size={24} />
                             </button>
 
-                            <button className="btn-icon btn-ghost speed-button" onClick={handleSpeedChange}>
+                            <button className="btn-icon btn-ghost speed-button" onClick={handleSpeedChange} aria-label={t('settings.defaultPlaybackRate')}>
                                 {playbackRate}×
                             </button>
 
                             <div className="volume-control">
-                                <button className="btn-icon btn-ghost" onClick={toggleMute} title={volume === 0 ? 'Ton an' : 'Stumm'}>
+                                <button className="btn-icon btn-ghost" onClick={toggleMute} title={volume === 0 ? t('player.unmute') : t('player.mute')} aria-label={volume === 0 ? t('player.unmute') : t('player.mute')}>
                                     {volume === 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
                                 </button>
                                 <input
@@ -297,22 +297,18 @@ export default function AudioPlayer() {
 
             {isExpandedPlayerOpen && (
                 <div ref={expRef} className={`exp${isClosingExpanded ? ' exp--closing' : ''}`} onClick={closeExpandedPlayer}>
-                    {/* Blurred artwork background for ambient color effect */}
                     <div className="exp-bg" style={{ backgroundImage: `url(${episodeImageLarge})` }} />
                     <div className="exp-panel" onClick={e => e.stopPropagation()}>
-
-                        {/* Top bar */}
                         <header className="exp-topbar">
-                            <button className="exp-topbar-btn" onClick={closeExpandedPlayer} aria-label="Minimieren">
+                            <button className="exp-topbar-btn" onClick={closeExpandedPlayer} aria-label={t('common.minimize')}>
                                 <ChevronDown size={24} />
                             </button>
-                            <span className="exp-topbar-label">Wiedergabe</span>
-                            <button className="exp-topbar-btn" onClick={() => setShowDescription(true)} aria-label="Info">
+                            <span className="exp-topbar-label">{t('common.playback')}</span>
+                            <button className="exp-topbar-btn" onClick={() => setShowDescription(true)} aria-label={t('common.info')}>
                                 <Info size={20} />
                             </button>
                         </header>
 
-                        {/* Artwork stage */}
                         <div className="exp-stage">
                             <div className="exp-artwork">
                                 <ProgressiveImage
@@ -329,9 +325,7 @@ export default function AudioPlayer() {
                             </div>
                         </div>
 
-                        {/* Bottom controls block — pushed to bottom */}
                         <div className="exp-bottom">
-                            {/* Track info */}
                             <div className="exp-meta">
                                 <h2 className="exp-title">{currentEpisode.title}</h2>
                                 {currentEpisode.podcast_title && (
@@ -339,7 +333,6 @@ export default function AudioPlayer() {
                                 )}
                             </div>
 
-                            {/* Progress */}
                             <div className="exp-progress">
                                 <div className="exp-slider-wrap">
                                     <input
@@ -361,7 +354,7 @@ export default function AudioPlayer() {
                             {chapters.length > 0 && (
                                 <div className="exp-chapters">
                                     <div className="exp-chapters-header">
-                                        <span>Kapitel</span>
+                                        <span>{t('common.chapters')}</span>
                                         <span className="exp-chapters-count">{chapters.length}</span>
                                     </div>
                                     <div className="exp-chapters-list">
@@ -371,7 +364,7 @@ export default function AudioPlayer() {
                                                 type="button"
                                                 className={`exp-chapter${index === activeChapterIndex ? ' is-active' : ''}`}
                                                 onClick={() => handleChapterClick(chapter)}
-                                                aria-label={`${chapter.title} bei ${formatTime(chapter.startTime)}`}
+                                                aria-label={t('player.chapterAt', { title: chapter.title, time: formatTime(chapter.startTime) })}
                                             >
                                                 <span className="exp-chapter-time">{formatTime(chapter.startTime)}</span>
                                                 <span className="exp-chapter-title">{chapter.title}</span>
@@ -381,39 +374,37 @@ export default function AudioPlayer() {
                                 </div>
                             )}
 
-                            {/* Primary transport */}
                             <div className="exp-transport">
-                                <button className="exp-skip" onClick={skipBackward} aria-label="15s zurück">
+                                <button className="exp-skip" onClick={skipBackward} aria-label={t('player.back15Short')}>
                                     <SkipBack size={28} />
                                     <span className="exp-skip-label">15</span>
                                 </button>
 
-                                <button className="exp-play" onClick={togglePlay} aria-label={isPlaying ? 'Pause' : 'Abspielen'}>
+                                <button className="exp-play" onClick={togglePlay} aria-label={isPlaying ? t('common.pause') : t('common.play')}>
                                     {isPlaying ? <Pause size={36} fill="currentColor" /> : <Play size={36} fill="currentColor" />}
                                 </button>
 
-                                <button className="exp-skip" onClick={skipForward} aria-label="30s vor">
+                                <button className="exp-skip" onClick={skipForward} aria-label={t('player.forward30Short')}>
                                     <SkipForward size={28} />
                                     <span className="exp-skip-label">30</span>
                                 </button>
                             </div>
 
-                            {/* Secondary controls */}
                             <div className="exp-actions">
                                 <button
                                     className={`exp-action-btn ${isInListenLater ? 'is-active' : ''}`}
                                     onClick={toggleListenLater}
-                                    aria-label={isInListenLater ? 'Entfernen' : 'Später hören'}
+                                    aria-label={isInListenLater ? t('player.removeListenLater') : t('episodeModal.saveForLater')}
                                 >
                                     {isInListenLater ? <BookmarkCheck size={20} /> : <Bookmark size={20} />}
                                 </button>
 
-                                <button className="exp-action-btn exp-speed-btn" onClick={handleSpeedChange}>
+                                <button className="exp-action-btn exp-speed-btn" onClick={handleSpeedChange} aria-label={t('settings.defaultPlaybackRate')}>
                                     {playbackRate}x
                                 </button>
 
                                 <div className="exp-vol">
-                                    <button className="exp-action-btn" onClick={toggleMute} aria-label={volume === 0 ? 'Ton an' : 'Stumm'}>
+                                    <button className="exp-action-btn" onClick={toggleMute} aria-label={volume === 0 ? t('player.unmute') : t('player.mute')}>
                                         {volume === 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
                                     </button>
                                     <input
@@ -432,13 +423,13 @@ export default function AudioPlayer() {
                 </div>
             )}
 
-            {/* Episode Description Modal */}
             {showDescription && (
                 <div className="player-description-modal-overlay" onClick={() => setShowDescription(false)}>
                     <div className="player-description-modal" onClick={e => e.stopPropagation()}>
                         <button
                             className="player-description-close"
                             onClick={() => setShowDescription(false)}
+                            aria-label={t('common.close')}
                         >
                             <X size={24} />
                         </button>
@@ -468,7 +459,7 @@ export default function AudioPlayer() {
                             {currentEpisode.description ? (
                                 <div dangerouslySetInnerHTML={{ __html: currentEpisode.description }} />
                             ) : (
-                                <p className="player-description-empty">Keine Beschreibung verfügbar</p>
+                                <p className="player-description-empty">{t('player.descriptionEmpty')}</p>
                             )}
                         </div>
                     </div>

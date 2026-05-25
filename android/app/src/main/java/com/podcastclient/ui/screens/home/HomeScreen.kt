@@ -20,8 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.podcastclient.R
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeItem
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
@@ -52,18 +54,18 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             LargeTopAppBar(
-                title = { Text("Podcasts") },
+                title = { Text(stringResource(R.string.home_title)) },
                 actions = {
                     IconButton(onClick = onCompletedClick) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "Completed Episodes")
+                        Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.home_completed_episodes))
                     }
 
                     IconButton(onClick = onListenLaterClick) {
-                        Icon(Icons.Default.Schedule, contentDescription = "Listen Later")
+                        Icon(Icons.Default.Schedule, contentDescription = stringResource(R.string.home_listen_later))
                     }
 
                     IconButton(onClick = onSettingsClick) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -74,7 +76,7 @@ fun HomeScreen(
                 onClick = onAddPodcastClick,
                 modifier = Modifier.padding(bottom = if (hasActiveEpisode) 72.dp else 0.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Podcast")
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.home_add_podcast))
             }
         },
         bottomBar = {
@@ -101,7 +103,7 @@ fun HomeScreen(
             if (uiState.continueListening.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "Continue Listening",
+                        title = stringResource(R.string.home_continue_listening),
                         onSeeAllClick = onContinueListeningClick
                     )
                 }
@@ -147,7 +149,7 @@ fun HomeScreen(
             if (uiState.isRecentEpisodesLoading || uiState.recentEpisodes.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "Recent Episodes",
+                        title = stringResource(R.string.home_recent_episodes),
                         onSeeAllClick = if (uiState.recentEpisodes.isNotEmpty()) onRecentsClick else null
                     )
                 }
@@ -197,7 +199,7 @@ fun HomeScreen(
             if (uiState.listenLater.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "Listen Later",
+                        title = stringResource(R.string.home_listen_later),
                         onSeeAllClick = onListenLaterClick
                     )
                 }
@@ -242,7 +244,7 @@ fun HomeScreen(
             // Your Podcasts Section
             item {
                 SectionHeader(
-                    title = "Your Podcasts",
+                    title = stringResource(R.string.home_your_podcasts),
                     onSeeAllClick = null
                 )
             }
@@ -257,12 +259,12 @@ fun HomeScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "No podcasts yet",
+                                text = stringResource(R.string.home_no_podcasts),
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Tap + to add your first podcast",
+                                text = stringResource(R.string.home_add_first_podcast),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -405,7 +407,7 @@ private fun SectionHeader(
         )
         if (onSeeAllClick != null) {
             TextButton(onClick = onSeeAllClick) {
-                Text("See all")
+                Text(stringResource(R.string.home_see_all))
             }
         }
     }

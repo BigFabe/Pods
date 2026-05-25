@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Clock } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
+import { useI18n } from '../../contexts/I18nContext';
 import { usePlayerControls, usePlayerState } from '../../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
 import { Episode } from '../../types/episode';
@@ -54,6 +55,7 @@ export default function RecentEpisodesShowcase() {
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const [trackedEpisodeCount, setTrackedEpisodeCount] = useState(0);
     const [imageStatuses, setImageStatuses] = useState<Record<string, 'loading' | 'loaded' | 'error'>>({});
+    const { locale, t } = useI18n();
     const { currentEpisode } = usePlayerState();
     const { play } = usePlayerControls();
     const navigate = useNavigate();
@@ -289,7 +291,10 @@ export default function RecentEpisodesShowcase() {
                     <div className="recent-showcase-image-loader" role="status" aria-live="polite">
                         <div className="spinner recent-showcase-image-loader-spinner" aria-hidden="true"></div>
                         <span>
-                            Bilder laden ({trackedImageKeys.length - pendingTrackedImageCount}/{trackedImageKeys.length})
+                            {t('common.imagesLoading', {
+                                loaded: trackedImageKeys.length - pendingTrackedImageCount,
+                                total: trackedImageKeys.length,
+                            })}
                         </span>
                     </div>
                 )}
@@ -319,7 +324,7 @@ export default function RecentEpisodesShowcase() {
                                         type="button"
                                         className="recent-showcase-thumbnail-button"
                                         onClick={() => handlePlay(episode)}
-                                        aria-label={`${episode.title} abspielen`}
+                                        aria-label={`${episode.title} ${t('common.play').toLowerCase()}`}
                                     >
                                         {coverImage ? (
                                             <ProgressiveImage
@@ -372,7 +377,7 @@ export default function RecentEpisodesShowcase() {
                                             type="button"
                                             className="recent-showcase-avatar"
                                             onClick={() => episode.podcast_id && navigate(`/podcast/${episode.podcast_id}`)}
-                                            aria-label={`${episode.podcast_title || 'Podcast'} oeffnen`}
+                                            aria-label={t('podcast.open', { title: episode.podcast_title || t('common.podcast') })}
                                         >
                                             {avatarImage ? (
                                                 <ProgressiveImage
@@ -398,13 +403,13 @@ export default function RecentEpisodesShowcase() {
                                             className="recent-showcase-podcast-button"
                                             onClick={() => episode.podcast_id && navigate(`/podcast/${episode.podcast_id}`)}
                                         >
-                                            {episode.podcast_title || 'Podcast'}
+                                            {episode.podcast_title || t('common.podcast')}
                                         </button>
                                     </div>
 
                                     <div className="recent-showcase-meta">
                                         <span className="meta-item flex-center">
-                                            <Calendar size={12} /> {formatRelativeDate(episode.pub_date)}
+                                            <Calendar size={12} /> {formatRelativeDate(episode.pub_date, locale)}
                                         </span>
                                         <span className="meta-dot">•</span>
                                         <span className="meta-item flex-center">
@@ -430,7 +435,7 @@ export default function RecentEpisodesShowcase() {
                                 onClick={loadMoreEpisodes}
                                 disabled={loadingMore}
                             >
-                                {loadingMore ? 'Lade weitere Folgen...' : 'Mehr Folgen laden'}
+                                {loadingMore ? t('showcase.loadingMore') : t('showcase.loadMore')}
                             </button>
                         )}
                     </div>

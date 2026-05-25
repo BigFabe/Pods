@@ -9,7 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import com.podcastclient.R
 import org.commonmark.parser.Parser
 import org.commonmark.renderer.html.HtmlRenderer
 
@@ -24,9 +26,9 @@ private fun formatChapterTimestamps(description: String, lineBreak: String): Str
     return description.replace(chapterTimestampRegex, lineBreak)
 }
 
-private fun toDisplayHtml(description: String): String {
+private fun toDisplayHtml(description: String, emptyText: String): String {
     val normalized = description.trim()
-    if (normalized.isEmpty()) return "<p>No description available</p>"
+    if (normalized.isEmpty()) return "<p>$emptyText</p>"
 
     return if (htmlTagRegex.containsMatchIn(normalized)) {
         formatChapterTimestamps(normalized, "<br />")
@@ -41,9 +43,10 @@ fun HtmlDescription(
     modifier: Modifier = Modifier
 ) {
     val textColor = MaterialTheme.colorScheme.onSurface
+    val emptyText = stringResource(R.string.common_no_description_available)
     val description = html ?: ""
-    val renderedHtml = remember(description) {
-        toDisplayHtml(description)
+    val renderedHtml = remember(description, emptyText) {
+        toDisplayHtml(description, emptyText)
     }
     val parsedHtml = remember(renderedHtml) {
         Html.fromHtml(renderedHtml, Html.FROM_HTML_MODE_LEGACY)

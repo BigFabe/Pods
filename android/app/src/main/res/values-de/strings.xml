@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Podsi</string>
+
+    <string name="common_back">Zurück</string>
+    <string name="common_save">Speichern</string>
+    <string name="common_saving">Speichere…</string>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_close">Schließen</string>
+    <string name="common_open">Öffnen</string>
+    <string name="common_remove">Entfernen</string>
+    <string name="common_retry">Erneut laden</string>
+    <string name="common_play">Abspielen</string>
+    <string name="common_pause">Pause</string>
+    <string name="common_no_description_available">Keine Beschreibung verfügbar.</string>
+    <string name="common_podcast">Podcast</string>
+    <string name="common_unknown_podcast">Unbekannter Podcast</string>
+    <string name="common_no_feed">Kein Feed</string>
+
+    <string name="language_title">Sprache</string>
+    <string name="language_copy">Wähle aus, in welcher Sprache Podsi auf Web und Android angezeigt werden soll.</string>
+    <string name="language_german">Deutsch</string>
+    <string name="language_english">Englisch</string>
+    <string name="language_save_error">Die Sprache konnte nicht gespeichert werden.</string>
+
+    <string name="setup_welcome">Willkommen bei Podsi</string>
+    <string name="setup_copy">Gib die URL deines Podcast-Servers ein, um loszulegen.</string>
+    <string name="setup_server_url">Server-URL</string>
+    <string name="setup_server_placeholder">http://192.168.1.100:3001</string>
+    <string name="setup_get_started">Los geht’s</string>
+    <string name="setup_syncing">Synchronisiere…</string>
+    <string name="setup_first_sync_hint">Die erste Synchronisierung kann deutlich länger dauern als sonst. Bitte lass die App geöffnet.</string>
+    <string name="setup_server_hint">Stelle sicher, dass dein Server läuft und von diesem Gerät erreichbar ist.</string>
+    <string name="setup_error_missing_url">Bitte gib eine Server-URL ein.</string>
+    <string name="setup_loading_connecting">Verbinde mit dem Server…</string>
+    <string name="setup_loading_initial_sync">Die erste Synchronisierung läuft. Bei großen Bibliotheken kann das einige Minuten dauern.</string>
+    <string name="setup_error_connection_failed">Die Verbindung zum Server konnte nicht hergestellt werden. Bitte prüfe die URL.</string>
+
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_server">Server</string>
+    <string name="settings_restart_required">Änderungen werden nach einem Neustart der App wirksam.</string>
+    <string name="settings_this_device">Dieses Gerät</string>
+    <string name="settings_this_device_copy">Dieser Name erscheint bei verbundenen Geräten und hilft dir, dieses Handy schneller zu erkennen.</string>
+    <string name="settings_device_name">Gerätename</string>
+    <string name="settings_default_playback_speed">Standard-Abspielgeschwindigkeit</string>
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_theme">Design</string>
+    <string name="settings_theme_copy">Wähle, ob die App dem Systemdesign folgt oder immer hell bzw. dunkel bleibt.</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_data">Daten</string>
+    <string name="settings_full_sync">Vollständig mit dem Server synchronisieren</string>
+    <string name="settings_full_sync_copy">Lädt alle Podcasts und Episoden komplett neu vom Server.</string>
+    <string name="settings_full_sync_success">✓ Vollständige Synchronisierung erfolgreich abgeschlossen</string>
+    <string name="settings_full_sync_error">✗ Synchronisierung fehlgeschlagen: %1$s</string>
+    <string name="settings_about">Über</string>
+    <string name="settings_version">Version 1.0.0</string>
+    <string name="settings_debug">Debug</string>
+    <string name="settings_app_logs">App-Protokolle</string>
+    <string name="settings_entries">%1$d Einträge</string>
+    <string name="settings_clear_logs">Protokolle löschen</string>
+    <string name="settings_hide_logs">Protokolle ausblenden</string>
+    <string name="settings_show_logs">Protokolle anzeigen</string>
+    <string name="settings_copy_all">Alles kopieren</string>
+    <string name="settings_no_logs_yet">Noch keine Protokolle</string>
+    <string name="settings_device_name_load_error">Der Gerätename konnte nicht geladen werden.</string>
+    <string name="settings_device_name_save_error">Der Gerätename konnte nicht gespeichert werden.</string>
+    <string name="settings_playback_load_error">Die Standard-Abspielgeschwindigkeit konnte nicht geladen werden.</string>
+    <string name="settings_playback_save_error">Die Standard-Abspielgeschwindigkeit konnte nicht gespeichert werden.</string>
+    <string name="settings_playback_invalid">Bitte gib eine gültige Abspielgeschwindigkeit ein.</string>
+    <string name="settings_playback_range">Die Abspielgeschwindigkeit muss zwischen 0,5x und 3,0x liegen.</string>
+    <string name="settings_android_device_name">Android-App</string>
+
+    <string name="home_title">Podcasts</string>
+    <string name="home_completed_episodes">Fertig gehörte Episoden</string>
+    <string name="home_listen_later">Später hören</string>
+    <string name="home_add_podcast">Podcast hinzufügen</string>
+    <string name="home_continue_listening">Weiterhören</string>
+    <string name="home_recent_episodes">Neue Episoden</string>
+    <string name="home_your_podcasts">Deine Podcasts</string>
+    <string name="home_no_podcasts">Noch keine Podcasts</string>
+    <string name="home_add_first_podcast">Tippe auf +, um deinen ersten Podcast hinzuzufügen.</string>
+    <string name="home_see_all">Alle anzeigen</string>
+
+    <string name="continue_listening_title">Weiterhören</string>
+    <string name="continue_listening_empty">Keine begonnenen Episoden</string>
+
+    <string name="recents_title">Neue Episoden</string>
+    <string name="recents_empty">Keine neuen Episoden</string>
+
+    <string name="completed_title">Fertig gehört</string>
+    <string name="completed_empty_title">Keine fertig gehörten Episoden</string>
+    <string name="completed_empty_copy">Episoden, die du vollständig gehört hast, erscheinen hier.</string>
+
+    <string name="listen_later_title">Später hören</string>
+    <string name="listen_later_empty_title">Keine Episoden gespeichert</string>
+    <string name="listen_later_empty_copy">Füge Episoden zu „Später hören“ hinzu.</string>
+    <string name="listen_later_remove_title">Aus „Später hören“ entfernen</string>
+    <string name="listen_later_remove_message">„%1$s“ aus deiner Liste „Später hören“ entfernen?</string>
+
+    <string name="podcast_unsubscribe_title">Abo beenden</string>
+    <string name="podcast_unsubscribe_message">Möchtest du dieses Podcast-Abo wirklich beenden?</string>
+    <string name="podcast_unsubscribe_confirm">Abo beenden</string>
+    <string name="podcast_refresh">Aktualisieren</string>
+    <string name="podcast_more">Weitere Optionen</string>
+    <string name="podcast_episodes_count">Episoden (%1$d)</string>
+
+    <string name="add_podcast_title">Podcast hinzufügen</string>
+    <string name="add_podcast_search_results">Suchergebnisse</string>
+    <string name="add_podcast_search_subtitle">Die Suche reagiert automatisch, sobald du einen Podcastnamen eintippst.</string>
+    <string name="add_podcast_searching">Podcastsuche läuft…</string>
+    <string name="add_podcast_search_failed">Die Podcastsuche ist fehlgeschlagen.</string>
+    <string name="add_podcast_no_results">Keine Podcasts gefunden. Probiere einen anderen Namen oder nutze direkt die Feed-URL.</string>
+    <string name="add_podcast_adding">Wird hinzugefügt…</string>
+    <string name="add_podcast_subscribe">Abonnieren</string>
+    <string name="add_podcast_subscribe_feed">Per Feed abonnieren</string>
+    <string name="add_podcast_topcharts_loading">Topcharts werden geladen…</string>
+    <string name="add_podcast_charts_failed">Die Podcast-Charts konnten nicht geladen werden.</string>
+    <string name="add_podcast_input_title">Feed-URL oder Podcastname</string>
+    <string name="add_podcast_input_copy">Tippe einen Namen für die Live-Suche im Podcastindex ein oder füge direkt eine RSS-Feed-URL ein.</string>
+    <string name="add_podcast_input_label">Podcast suchen oder Feed einfügen</string>
+    <string name="add_podcast_input_placeholder">z. B. Lage der Nation oder https://example.com/feed.xml</string>
+    <string name="add_podcast_input_direct_feed">Direkte Feed-URL erkannt. Der Podcast kann sofort abonniert werden.</string>
+    <string name="add_podcast_input_more_text">Noch etwas mehr Text, dann startet die Suche automatisch.</string>
+    <string name="add_podcast_input_live_search">Die Suche aktualisiert sich automatisch während der Eingabe.</string>
+    <string name="add_podcast_charts_title">Topcharts</string>
+    <string name="add_podcast_charts_subtitle">Die gleichen Charts wie auf der Website, inklusive direktem Abo in der App.</string>
+    <string name="add_podcast_country">Land</string>
+    <string name="add_podcast_category">Kategorie</string>
+    <string name="add_podcast_country_germany">Deutschland</string>
+    <string name="add_podcast_country_united_states">Vereinigte Staaten</string>
+    <string name="add_podcast_country_united_kingdom">Vereinigtes Königreich</string>
+    <string name="add_podcast_category_all">Alle Kategorien</string>
+    <string name="add_podcast_category_comedy">Comedy</string>
+    <string name="add_podcast_category_news">Nachrichten</string>
+    <string name="add_podcast_error_empty_input">Bitte gib eine Feed-URL oder einen Podcastnamen ein.</string>
+    <string name="add_podcast_error_choose_search_or_feed">Wähle einen Podcast aus der Suche oder gib eine direkte Feed-URL ein.</string>
+    <string name="add_podcast_error_already_subscribed_missing_local">Der Podcast ist bereits auf dem Server abonniert, konnte lokal aber nicht gefunden werden.</string>
+    <string name="add_podcast_error_add_failed">Der Podcast konnte nicht hinzugefügt werden.</string>
+    <string name="add_podcast_error_search_failed">Die Podcastsuche ist fehlgeschlagen.</string>
+    <string name="add_podcast_error_charts_failed">Die Podcast-Charts konnten nicht geladen werden.</string>
+
+    <string name="episode_detail_title">Episodendetails</string>
+    <string name="episode_progress">Fortschritt %1$d%%</string>
+    <string name="episode_resume">Fortsetzen</string>
+    <string name="episode_in_list">In der Liste</string>
+    <string name="episode_later">Später</string>
+    <string name="episode_completed">Fertig</string>
+    <string name="episode_done">Erledigt</string>
+    <string name="episode_description">BESCHREIBUNG</string>
+    <string name="episode_not_found">Episode nicht gefunden.</string>
+
+    <string name="player_title">Wird abgespielt</string>
+    <string name="player_empty">Keine Episode wird abgespielt</string>
+    <string name="player_previous_chapter">Vorheriges Kapitel</string>
+    <string name="player_rewind_10">10 Sekunden zurückspulen</string>
+    <string name="player_forward_30">30 Sekunden vorspulen</string>
+    <string name="player_next_chapter">Nächstes Kapitel</string>
+    <string name="player_playback_speed">Abspielgeschwindigkeit</string>
+
+    <string name="episode_actions_more">Weitere Optionen</string>
+    <string name="episode_actions_mark_done">Als gehört markieren</string>
+    <string name="episode_actions_remove_listen_later">Aus „Später hören“ entfernen</string>
+    <string name="episode_actions_add_listen_later">Zu „Später hören“ hinzufügen</string>
+    <string name="episode_actions_reset_progress">Fortschritt zurücksetzen</string>
+
+    <string name="media_unknown_episode">Unbekannte Episode</string>
+    <string name="media_unknown_podcast">Unbekannter Podcast</string>
+</resources>

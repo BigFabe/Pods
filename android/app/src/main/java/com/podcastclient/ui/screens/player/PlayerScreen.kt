@@ -24,11 +24,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.podcastclient.R
 import com.podcastclient.domain.model.EpisodeChapter
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.media.PlaybackState
@@ -62,10 +64,10 @@ fun PlayerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Now Playing") },
+                title = { Text(stringResource(R.string.player_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 }
             )
@@ -92,7 +94,7 @@ fun PlayerScreen(
 
             // Episode Title
             Text(
-                text = playbackState.currentEpisode?.title ?: "No episode playing",
+                text = playbackState.currentEpisode?.title ?: stringResource(R.string.player_empty),
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -278,7 +280,8 @@ private fun EpisodeFlipCard(
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = shape
             ) {
-                val text = remember(description) { formatEpisodeDescription(description) }
+                val emptyText = stringResource(R.string.common_no_description_available)
+                val text = remember(description, emptyText) { formatEpisodeDescription(description, emptyText) }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -477,7 +480,7 @@ private fun PlaybackControls(
         ) {
             Icon(
                 imageVector = Icons.Default.SkipPrevious,
-                contentDescription = "Previous chapter",
+                contentDescription = stringResource(R.string.player_previous_chapter),
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -488,7 +491,7 @@ private fun PlaybackControls(
         ) {
             Icon(
                 imageVector = Icons.Default.Replay10,
-                contentDescription = "Rewind 10 seconds",
+                contentDescription = stringResource(R.string.player_rewind_10),
                 modifier = Modifier.size(32.dp)
             )
         }
@@ -499,7 +502,7 @@ private fun PlaybackControls(
         ) {
             Icon(
                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (isPlaying) "Pause" else "Play",
+                contentDescription = stringResource(if (isPlaying) R.string.common_pause else R.string.common_play),
                 modifier = Modifier.size(40.dp)
             )
         }
@@ -510,7 +513,7 @@ private fun PlaybackControls(
         ) {
             Icon(
                 imageVector = Icons.Default.Forward30,
-                contentDescription = "Forward 30 seconds",
+                contentDescription = stringResource(R.string.player_forward_30),
                 modifier = Modifier.size(32.dp)
             )
         }
@@ -522,7 +525,7 @@ private fun PlaybackControls(
         ) {
             Icon(
                 imageVector = Icons.Default.SkipNext,
-                contentDescription = "Next chapter",
+                contentDescription = stringResource(R.string.player_next_chapter),
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -576,7 +579,7 @@ private fun PlaybackSpeedSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
-            text = "Playback Speed",
+            text = stringResource(R.string.player_playback_speed),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier
                 .fillMaxWidth()
@@ -712,8 +715,8 @@ private fun formatPlaybackSpeed(speed: Float): String {
     return "${value}x"
 }
 
-private fun formatEpisodeDescription(description: String?): String {
-    if (description.isNullOrBlank()) return "Keine Beschreibung verfuegbar."
+private fun formatEpisodeDescription(description: String?, emptyText: String): String {
+    if (description.isNullOrBlank()) return emptyText
 
     return description
         .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")

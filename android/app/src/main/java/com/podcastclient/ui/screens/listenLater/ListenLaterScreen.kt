@@ -12,8 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.podcastclient.R
 import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
@@ -37,10 +39,10 @@ fun ListenLaterScreen(
     Scaffold(
         topBar = {
             LargeTopAppBar(
-                title = { Text("Listen Later") },
+                title = { Text(stringResource(R.string.listen_later_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -67,12 +69,12 @@ fun ListenLaterScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No episodes saved",
+                            text = stringResource(R.string.listen_later_empty_title),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Add episodes to listen later",
+                            text = stringResource(R.string.listen_later_empty_copy),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -134,8 +136,8 @@ private fun SwipeableEpisodeItem(
     if (showRemoveDialog) {
         AlertDialog(
             onDismissRequest = { showRemoveDialog = false },
-            title = { Text("Remove from Listen Later") },
-            text = { Text("Remove \"${episode.title}\" from your listen later list?") },
+            title = { Text(stringResource(R.string.listen_later_remove_title)) },
+            text = { Text(stringResource(R.string.listen_later_remove_message, episode.title)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -143,12 +145,12 @@ private fun SwipeableEpisodeItem(
                         onRemove()
                     }
                 ) {
-                    Text("Remove")
+                    Text(stringResource(R.string.common_remove))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showRemoveDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -171,7 +173,7 @@ private fun SwipeableEpisodeItem(
         IconButton(onClick = { showRemoveDialog = true }) {
             Icon(
                 imageVector = Icons.Default.Delete,
-                contentDescription = "Remove",
+                contentDescription = stringResource(R.string.common_remove),
                 tint = MaterialTheme.colorScheme.error
             )
         }

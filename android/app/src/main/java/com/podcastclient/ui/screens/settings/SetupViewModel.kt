@@ -1,10 +1,14 @@
 package com.podcastclient.ui.screens.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.podcastclient.R
+import com.podcastclient.data.repository.LanguageSettingsRepository
 import com.podcastclient.data.repository.SettingsRepository
 import com.podcastclient.domain.repository.PodcastRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +26,9 @@ data class SetupUiState(
 @HiltViewModel
 class SetupViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
-    private val podcastRepository: PodcastRepository
+    private val languageSettingsRepository: LanguageSettingsRepository,
+    private val podcastRepository: PodcastRepository,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SetupUiState())
@@ -36,7 +42,7 @@ class SetupViewModel @Inject constructor(
         val url = _uiState.value.serverUrl.trim()
 
         if (url.isBlank()) {
-            _uiState.update { it.copy(error = "Please enter a server URL") }
+            _uiState.update { it.copy(error = context.getString(R.string.setup_error_missing_url)) }
             return
         }
 
@@ -44,7 +50,7 @@ class SetupViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    loadingMessage = "Connecting to server…",
+                    loadingMessage = context.getString(R.string.setup_loading_connecting),
                     error = null
                 )
             }
@@ -52,9 +58,10 @@ class SetupViewModel @Inject constructor(
                 settingsRepository.setServerUrl(url)
                 _uiState.update {
                     it.copy(
-                        loadingMessage = "Initial sync in progress. This can take a few minutes for large libraries."
+                        loadingMessage = context.getString(R.string.setup_loading_initial_sync)
                     )
                 }
+                runCatching { languageSettingsRepository.refreshAppLanguage() }
                 // Try to sync from server to verify connection
                 podcastRepository.syncFromServer()
                 settingsRepository.setSetupCompleted(true)
@@ -63,7 +70,7 @@ class SetupViewModel @Inject constructor(
                 settingsRepository.setSetupCompleted(false)
                 _uiState.update {
                     it.copy(
-                        error = "Could not connect to server. Please check the URL.",
+                        error = context.getString(R.string.setup_error_connection_failed),
                         isLoading = false,
                         loadingMessage = null
                     )

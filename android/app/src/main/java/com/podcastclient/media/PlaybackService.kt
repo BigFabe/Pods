@@ -22,6 +22,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import com.podcastclient.R
 import com.podcastclient.data.repository.PlaybackSettings
 import com.podcastclient.data.repository.PlaybackSettingsRepository
 import com.podcastclient.data.repository.ProgressSyncService
@@ -539,8 +540,8 @@ class PlaybackService : MediaSessionService() {
         artworkUrl: String?
     ): MediaItem {
         val mediaMetadata = MediaMetadata.Builder()
-            .setTitle(title ?: "Unknown episode")
-            .setArtist(podcastTitle ?: "Unknown Podcast")
+            .setTitle(title ?: getString(R.string.media_unknown_episode))
+            .setArtist(podcastTitle ?: getString(R.string.media_unknown_podcast))
             .setArtworkUri(artworkUrl?.let { android.net.Uri.parse(it) })
             .build()
 

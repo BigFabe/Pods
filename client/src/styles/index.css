@@ -141,6 +141,15 @@ html.theme-light {
   --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.1);
 }
 
+html.browser-firefox {
+  --color-bg-card: var(--color-bg-secondary);
+  --color-bg-hover: var(--color-bg-tertiary);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 6px 18px rgba(0, 0, 0, 0.07);
+  --shadow-xl: 0 10px 28px rgba(0, 0, 0, 0.09);
+}
+
 /* ─── Reset ─── */
 
 * {
@@ -481,4 +490,9 @@ html.browser-firefox .card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   background: var(--color-bg-secondary);
+  transition-property: background, border-color, color, box-shadow;
+}
+
+html.browser-firefox .card:hover {
+  transform: none;
 }

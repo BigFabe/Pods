@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { podcastsApi } from '../services/api';
+import { useI18n } from '../contexts/I18nContext';
 import { usePlayerState, usePlayerControls } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { useProgressiveList } from '../hooks/useProgressiveList';
@@ -14,6 +15,7 @@ export default function CompletedEpisodesPage() {
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+    const { t } = useI18n();
     const { currentEpisode } = usePlayerState();
     const { play } = usePlayerControls();
     const navigate = useNavigate();
@@ -63,7 +65,7 @@ export default function CompletedEpisodesPage() {
                         <button className="btn btn-ghost btn-icon" onClick={() => navigate('/')}>
                             <ArrowLeft size={24} />
                         </button>
-                        <h2>Fertig gehört</h2>
+                        <h2>{t('completed.title')}</h2>
                     </div>
                 </div>
 
@@ -74,10 +76,8 @@ export default function CompletedEpisodesPage() {
                 ) : episodes.length === 0 ? (
                     <div className="empty-state">
                         <div className="empty-icon">✓</div>
-                        <h3>Keine fertig gehörten Episoden</h3>
-                        <p className="empty-state-copy">
-                            Episoden, die du zu Ende gehört hast, erscheinen hier.
-                        </p>
+                        <h3>{t('completed.emptyTitle')}</h3>
+                        <p className="empty-state-copy">{t('completed.emptyCopy')}</p>
                     </div>
                 ) : (
                     <div className="episode-list completed-list list-offset section-reveal">
@@ -98,11 +98,11 @@ export default function CompletedEpisodesPage() {
                 {!loading && hasMore && (
                     <div className="list-load-more-wrap">
                         <button className="btn btn-secondary" onClick={loadMore}>
-                            Mehr laden ({visibleCount}/{totalCount})
+                            {t('common.loadMore', { visibleCount, totalCount })}
                         </button>
                     </div>
                 )}
-                </div>
+            </div>
 
             {selectedEpisode && (
                 <EpisodeDescriptionModal

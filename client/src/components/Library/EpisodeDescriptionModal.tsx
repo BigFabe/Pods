@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Bookmark, BookmarkCheck, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { podcastsApi, progressApi } from '../../services/api';
+import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { getPlaybackDeviceId } from '../../utils/playbackIdentity';
@@ -30,6 +31,7 @@ export default function EpisodeDescriptionModal({
     onEpisodeUpdate
 }: Props) {
     const navigate = useNavigate();
+    const { t } = useI18n();
     const imageSource = episode.image_url || episode.podcast_image;
     const episodeImage = getOptimizedImageUrl(imageSource, 320) || '/icon-192.png';
     const episodeImagePlaceholder = getOptimizedImageUrl(imageSource, 48) || '/icon-192.png';
@@ -43,7 +45,6 @@ export default function EpisodeDescriptionModal({
     );
     const episodeDuration = episode.progress_duration || episode.duration;
 
-    // Check if episode is in listen later (only if not passed as prop)
     useEffect(() => {
         if (!showEpisodeActions) {
             setIsLoading(false);
@@ -81,7 +82,6 @@ export default function EpisodeDescriptionModal({
 
     const handleToggleListenLater = async () => {
         if (onToggleListenLater) {
-            // Use external handler (e.g., for ListenLaterPage)
             onToggleListenLater();
             return;
         }
@@ -158,7 +158,7 @@ export default function EpisodeDescriptionModal({
                 <button
                     className="description-close"
                     onClick={onClose}
-                    aria-label="Schließen"
+                    aria-label={t('common.close')}
                 >
                     <X size={24} />
                 </button>
@@ -202,12 +202,12 @@ export default function EpisodeDescriptionModal({
                                         {isInListenLater ? (
                                             <>
                                                 <BookmarkCheck size={18} />
-                                                <span>Gespeichert</span>
+                                                <span>{t('listenLater.saved')}</span>
                                             </>
                                         ) : (
                                             <>
                                                 <Bookmark size={18} />
-                                                <span>Später Hören</span>
+                                                <span>{t('episodeModal.saveForLater')}</span>
                                             </>
                                         )}
                                     </button>
@@ -220,7 +220,7 @@ export default function EpisodeDescriptionModal({
                                         disabled={isUpdatingProgress}
                                     >
                                         <CheckCircle2 size={18} />
-                                        <span>Als gehört markieren</span>
+                                        <span>{t('episodeModal.markCompleted')}</span>
                                     </button>
                                 ) : null}
 
@@ -231,7 +231,7 @@ export default function EpisodeDescriptionModal({
                                         disabled={isUpdatingProgress}
                                     >
                                         <RotateCcw size={18} />
-                                        <span>Zurücksetzen</span>
+                                        <span>{t('episodeModal.resetProgress')}</span>
                                     </button>
                                 )}
                             </div>
@@ -243,7 +243,7 @@ export default function EpisodeDescriptionModal({
                     {episode.description ? (
                         <div dangerouslySetInnerHTML={{ __html: episode.description }} />
                     ) : (
-                        <p className="description-empty">Keine Beschreibung verfügbar</p>
+                        <p className="description-empty">{t('common.noDescription')}</p>
                     )}
                 </div>
             </div>

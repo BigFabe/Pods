@@ -29,6 +29,15 @@
     box-shadow: var(--shadow-lg);
 }
 
+html.browser-firefox .podcast-card {
+    transition-property: background, border-color, box-shadow;
+}
+
+html.browser-firefox .podcast-card:hover {
+    transform: none;
+    box-shadow: var(--shadow-md);
+}
+
 .podcast-image {
     width: 100%;
     aspect-ratio: 1;
@@ -441,6 +450,13 @@ html.browser-firefox .recent-showcase-image-loader {
     gap: 0.9rem;
 }
 
+@supports (content-visibility: auto) {
+    .recent-showcase-card {
+        content-visibility: auto;
+        contain-intrinsic-size: 360px;
+    }
+}
+
 .recent-showcase-card.is-completed {
     opacity: 0.82;
 }
@@ -510,8 +526,17 @@ html.browser-firefox .recent-showcase-media:focus-within {
         linear-gradient(135deg, var(--color-bg-secondary), var(--color-bg-tertiary));
 }
 
+html.browser-firefox .recent-showcase-image-placeholder {
+    background: linear-gradient(135deg, var(--color-bg-secondary), var(--color-bg-tertiary));
+}
+
 .recent-showcase-card.is-completed .recent-showcase-image {
     filter: grayscale(0.16) saturate(0.84);
+}
+
+html.browser-firefox .recent-showcase-card.is-completed .recent-showcase-image {
+    filter: none;
+    opacity: 0.9;
 }
 
 .recent-showcase-duration {
@@ -599,6 +624,11 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: rgba(12, 12, 12, 0.9);
+}
+
+html.browser-firefox .recent-showcase-listen-later-trigger {
+    transform: none;
+    transition-property: opacity, background, border-color;
 }
 
 .recent-showcase-info-trigger:hover {

@@ -1,5 +1,11 @@
 // Shared formatting utilities for the podcast client
 
+export type SupportedLocale = 'de-DE' | 'en-US';
+
+function isGermanLocale(locale: SupportedLocale): boolean {
+    return locale.startsWith('de');
+}
+
 export function formatDuration(seconds: number): string {
     if (!seconds || seconds <= 0) return '0m';
 
@@ -12,44 +18,47 @@ export function formatDuration(seconds: number): string {
     return `${minutes}m`;
 }
 
-export function formatTimeLeft(currentTime: number, duration: number): string {
+export function formatTimeLeft(currentTime: number, duration: number, locale: SupportedLocale = 'de-DE'): string {
     const remaining = Math.max(0, duration - currentTime);
 
     const hours = Math.floor(remaining / 3600);
     const minutes = Math.floor((remaining % 3600) / 60);
 
     if (hours > 0) {
-        return `${hours}h ${minutes}m übrig`;
+        return isGermanLocale(locale) ? `${hours}h ${minutes}m übrig` : `${hours}h ${minutes}m left`;
     }
-    return `${minutes}m übrig`;
+
+    return isGermanLocale(locale) ? `${minutes}m übrig` : `${minutes}m left`;
 }
 
-export function formatRelativeDate(dateString: string): string {
+export function formatRelativeDate(dateString: string, locale: SupportedLocale = 'de-DE'): string {
     const date = new Date(dateString);
     if (Number.isNaN(date.getTime())) {
-        return 'Unbekannt';
+        return isGermanLocale(locale) ? 'Unbekannt' : 'Unknown';
     }
 
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffDays = Math.floor(diffMs / (1000 * 3600 * 24));
 
-    if (diffDays === 0) return 'Heute';
-    if (diffDays === 1) return 'Gestern';
-    if (diffDays < 7) return `Vor ${diffDays} Tagen`;
+    if (diffDays === 0) return isGermanLocale(locale) ? 'Heute' : 'Today';
+    if (diffDays === 1) return isGermanLocale(locale) ? 'Gestern' : 'Yesterday';
+    if (diffDays < 7) {
+        return isGermanLocale(locale) ? `Vor ${diffDays} Tagen` : `${diffDays} days ago`;
+    }
 
-    return date.toLocaleDateString('de-DE', {
+    return date.toLocaleDateString(locale, {
         month: 'short',
-        day: 'numeric'
+        day: 'numeric',
     });
 }
 
-export function formatFullDate(dateString: string): string {
+export function formatFullDate(dateString: string, locale: SupportedLocale = 'de-DE'): string {
     const date = new Date(dateString);
-    return date.toLocaleDateString('de-DE', {
+    return date.toLocaleDateString(locale, {
         day: 'numeric',
         month: 'long',
-        year: 'numeric'
+        year: 'numeric',
     });
 }
 

@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.podcastclient.R
 import com.podcastclient.domain.model.ChartOption
 import com.podcastclient.domain.model.PodcastChartResult
 import com.podcastclient.ui.components.HtmlDescription
@@ -92,7 +94,7 @@ fun AddPodcastScreen(
     if (selectedChart != null) {
         AlertDialog(
             onDismissRequest = { selectedChart = null },
-            title = { Text(selectedChart?.title ?: "Podcast") },
+            title = { Text(selectedChart?.title ?: stringResource(R.string.common_podcast)) },
             text = {
                 Column(
                     modifier = Modifier
@@ -112,13 +114,13 @@ fun AddPodcastScreen(
                         }
 
                     HtmlDescription(
-                        html = selectedChart?.description ?: "Keine Beschreibung verfuegbar."
+                        html = selectedChart?.description ?: stringResource(R.string.common_no_description_available)
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { selectedChart = null }) {
-                    Text("Schliessen")
+                    Text(stringResource(R.string.common_close))
                 }
             }
         )
@@ -127,10 +129,10 @@ fun AddPodcastScreen(
     Scaffold(
         topBar = {
             LargeTopAppBar(
-                title = { Text("Podcast hinzufuegen") },
+                title = { Text(stringResource(R.string.add_podcast_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 }
             )
@@ -155,15 +157,15 @@ fun AddPodcastScreen(
             if (showSearchSection) {
                 item {
                     SectionIntro(
-                        title = "Suchergebnisse",
-                        subtitle = "Die Suche reagiert automatisch, sobald du einen Podcastnamen eintippst."
+                        title = stringResource(R.string.add_podcast_search_results),
+                        subtitle = stringResource(R.string.add_podcast_search_subtitle)
                     )
                 }
 
                 when {
                     uiState.isSearching -> {
                         item {
-                            StatusCard(message = "Podcastsuche laeuft...") {
+                            StatusCard(message = stringResource(R.string.add_podcast_searching)) {
                                 CircularProgressIndicator()
                             }
                         }
@@ -171,13 +173,13 @@ fun AddPodcastScreen(
 
                     uiState.searchError != null -> {
                         item {
-                            StatusCard(message = uiState.searchError ?: "Podcastsuche fehlgeschlagen")
+                            StatusCard(message = uiState.searchError ?: stringResource(R.string.add_podcast_search_failed))
                         }
                     }
 
                     uiState.searchPerformed && uiState.searchResults.isEmpty() -> {
                         item {
-                            StatusCard(message = "Keine Podcasts gefunden. Probiere einen anderen Namen oder nutze direkt die Feed-URL.")
+                            StatusCard(message = stringResource(R.string.add_podcast_no_results))
                         }
                     }
 
@@ -195,9 +197,9 @@ fun AddPodcastScreen(
                                 supportingText = result.feedUrl,
                                 imageUrl = result.imageUrl,
                                 actionLabel = when {
-                                    isPending -> "Wird hinzugefuegt..."
-                                    localPodcastId != null -> "Oeffnen"
-                                    else -> "Abonnieren"
+                                    isPending -> stringResource(R.string.add_podcast_adding)
+                                    localPodcastId != null -> stringResource(R.string.common_open)
+                                    else -> stringResource(R.string.add_podcast_subscribe)
                                 },
                                 actionIcon = if (localPodcastId != null) Icons.AutoMirrored.Filled.OpenInNew else Icons.Default.Add,
                                 actionEnabled = !uiState.isSubscribing,
@@ -229,7 +231,7 @@ fun AddPodcastScreen(
             when {
                 uiState.isLoadingCharts -> {
                     item {
-                        StatusCard(message = "Topcharts werden geladen...") {
+                        StatusCard(message = stringResource(R.string.add_podcast_topcharts_loading)) {
                             CircularProgressIndicator()
                         }
                     }
@@ -237,9 +239,9 @@ fun AddPodcastScreen(
 
                 uiState.chartError != null -> {
                     item {
-                        StatusCard(message = uiState.chartError ?: "Podcast-Charts konnten nicht geladen werden") {
+                        StatusCard(message = uiState.chartError ?: stringResource(R.string.add_podcast_charts_failed)) {
                             Button(onClick = viewModel::retryCharts) {
-                                Text("Erneut laden")
+                                Text(stringResource(R.string.common_retry))
                             }
                         }
                     }
@@ -260,13 +262,13 @@ fun AddPodcastScreen(
                         DiscoveryResultCard(
                             title = "#${result.rank} ${result.title}",
                             author = result.author,
-                            supportingText = result.category ?: "Podcast",
+                            supportingText = result.category ?: stringResource(R.string.common_podcast),
                             imageUrl = result.imageUrl,
                             actionLabel = when {
-                                !hasFeedUrl -> "Kein Feed"
-                                isPending -> "Wird hinzugefuegt..."
-                                result.isSubscribed || localPodcastId != null -> "Oeffnen"
-                                else -> "Abonnieren"
+                                !hasFeedUrl -> stringResource(R.string.common_no_feed)
+                                isPending -> stringResource(R.string.add_podcast_adding)
+                                result.isSubscribed || localPodcastId != null -> stringResource(R.string.common_open)
+                                else -> stringResource(R.string.add_podcast_subscribe)
                             },
                             actionIcon = if (result.isSubscribed || localPodcastId != null) Icons.AutoMirrored.Filled.OpenInNew else Icons.Default.Add,
                             actionEnabled = hasFeedUrl && !uiState.isSubscribing,
@@ -304,12 +306,12 @@ private fun SearchInputCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Feed-URL oder Podcastname",
+                text = stringResource(R.string.add_podcast_input_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Name eintippen fuer die Live-Suche im Podcastindex oder direkt eine RSS-Feed-URL einfuegen.",
+                text = stringResource(R.string.add_podcast_input_copy),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -318,8 +320,8 @@ private fun SearchInputCard(
                 value = uiState.query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Podcast suchen oder Feed einfuegen") },
-                placeholder = { Text("z. B. Lage der Nation oder https://example.com/feed.xml") },
+                label = { Text(stringResource(R.string.add_podcast_input_label)) },
+                placeholder = { Text(stringResource(R.string.add_podcast_input_placeholder)) },
                 leadingIcon = {
                     Icon(
                         imageVector = if (isInputFeedUrl) Icons.Default.Add else Icons.Default.Search,
@@ -344,9 +346,9 @@ private fun SearchInputCard(
                     Text(
                         text = when {
                             uiState.error != null -> uiState.error
-                            isInputFeedUrl -> "Direkte Feed-URL erkannt. Der Podcast kann sofort abonniert werden."
-                            uiState.query.trim().length in 1 until MIN_SEARCH_QUERY_LENGTH -> "Noch etwas mehr Text, dann startet die Suche automatisch."
-                            else -> "Die Suche aktualisiert sich automatisch waehrend der Eingabe."
+                            isInputFeedUrl -> stringResource(R.string.add_podcast_input_direct_feed)
+                            uiState.query.trim().length in 1 until MIN_SEARCH_QUERY_LENGTH -> stringResource(R.string.add_podcast_input_more_text)
+                            else -> stringResource(R.string.add_podcast_input_live_search)
                         }
                     )
                 }
@@ -367,7 +369,7 @@ private fun SearchInputCard(
                     } else {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Per Feed abonnieren")
+                        Text(stringResource(R.string.add_podcast_subscribe_feed))
                     }
                 }
             }
@@ -410,12 +412,12 @@ private fun ChartsHeaderCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SectionIntro(
-                title = "Topcharts",
-                subtitle = "Die gleichen Charts wie auf der Website, inklusive direktem Abo in der App."
+                title = stringResource(R.string.add_podcast_charts_title),
+                subtitle = stringResource(R.string.add_podcast_charts_subtitle)
             )
 
             ChartFilterDropdown(
-                label = "Land",
+                label = stringResource(R.string.add_podcast_country),
                 selectedValue = selectedCountry,
                 options = countries,
                 enabled = filtersEnabled,
@@ -423,7 +425,7 @@ private fun ChartsHeaderCard(
             )
 
             ChartFilterDropdown(
-                label = "Kategorie",
+                label = stringResource(R.string.add_podcast_category),
                 selectedValue = selectedCategory,
                 options = categories,
                 enabled = filtersEnabled,

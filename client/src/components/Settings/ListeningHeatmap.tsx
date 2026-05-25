@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     ListeningHeatmapDay,
     ListeningHeatmapResponse,
     statsApi,
 } from '../../services/api';
+import { useI18n } from '../../contexts/I18nContext';
 import './ListeningHeatmap.css';
 
 type HeatmapCell = ListeningHeatmapDay | null;
@@ -14,8 +15,10 @@ type MonthLabel = {
 };
 
 const DISPLAY_DAYS = 365;
-const WEEKDAY_LABELS = ['Mo', '', 'Mi', '', 'Fr', '', 'So'];
-const MONTH_LABELS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const WEEKDAY_LABELS: Record<'de' | 'en', string[]> = {
+    de: ['Mo', '', 'Mi', '', 'Fr', '', 'So'],
+    en: ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'],
+};
 
 function getWeekdayIndex(dateKey: string): number {
     const date = new Date(`${dateKey}T12:00:00Z`);
@@ -44,9 +47,10 @@ function buildHeatmapWeeks(days: ListeningHeatmapDay[]): HeatmapCell[][] {
     return weeks;
 }
 
-function buildMonthLabels(weeks: HeatmapCell[][]): MonthLabel[] {
+function buildMonthLabels(weeks: HeatmapCell[][], locale: string): MonthLabel[] {
     let previousMonthKey = '';
     const labels: MonthLabel[] = [];
+    const monthFormatter = new Intl.DateTimeFormat(locale, { month: 'short' });
 
     weeks.forEach((week, weekIndex) => {
         const firstOfMonth = week.find((day) => day && day.date.slice(8) === '01') ?? null;
@@ -60,9 +64,8 @@ function buildMonthLabels(weeks: HeatmapCell[][]): MonthLabel[] {
         }
 
         previousMonthKey = monthKey;
-        const monthIndex = Number(firstOfMonth.date.slice(5, 7)) - 1;
         labels.push({
-            label: MONTH_LABELS[monthIndex] ?? '',
+            label: monthFormatter.format(new Date(`${monthKey}-01T12:00:00Z`)),
             weekIndex,
             span: Math.min(3, weeks.length - weekIndex),
         });
@@ -80,20 +83,8 @@ function getHeatmapLevel(listenedSeconds: number, maxListenedSeconds: number): n
     return Math.max(1, Math.min(4, Math.ceil(normalized * 4)));
 }
 
-function formatMinutes(seconds: number): string {
-    const totalMinutes = Math.round(seconds / 60);
-    if (totalMinutes === 1) {
-        return '1 Minute';
-    }
-
-    return `${totalMinutes} Minuten`;
-}
-
-function getHeatmapCellLabel(day: ListeningHeatmapDay): string {
-    return formatMinutes(day.listenedSeconds);
-}
-
 export default function ListeningHeatmap() {
+    const { language, locale, t } = useI18n();
     const [stats, setStats] = useState<ListeningHeatmapResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -112,7 +103,7 @@ export default function ListeningHeatmap() {
                 }
             } catch {
                 if (!isCancelled) {
-                    setError('Die Hoerstatistik konnte nicht geladen werden.');
+                    setError(t('settings.heatmapLoadError'));
                 }
             } finally {
                 if (!isCancelled) {
@@ -126,17 +117,32 @@ export default function ListeningHeatmap() {
         return () => {
             isCancelled = true;
         };
-    }, []);
+    }, [t]);
 
     const heatmap = stats?.heatmap ?? [];
-    const heatmapWeeks = buildHeatmapWeeks(heatmap);
-    const monthLabels = buildMonthLabels(heatmapWeeks);
+    const heatmapWeeks = useMemo(() => buildHeatmapWeeks(heatmap), [heatmap]);
+    const monthLabels = useMemo(() => buildMonthLabels(heatmapWeeks, locale), [heatmapWeeks, locale]);
+    const weekdayLabels = WEEKDAY_LABELS[language];
     const maxListenedSeconds = stats?.maxListenedSeconds ?? 0;
     const hasListeningData = heatmap.some((day) => day.listenedSeconds > 0);
+    const minuteFormatter = useMemo(
+        () => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
+        [locale]
+    );
+
+    const getHeatmapCellLabel = (day: ListeningHeatmapDay) => {
+        const totalMinutes = Math.round(day.listenedSeconds / 60);
+        if (totalMinutes === 1) {
+            return t('common.oneMinute');
+        }
+
+        return t('common.minutes', { count: minuteFormatter.format(totalMinutes) });
+    };
+
     return (
         <section className="settings-section listening-heatmap-section">
             <div className="settings-section-header listening-heatmap-header">
-                <h3>Hörstatistik</h3>
+                <h3>{t('settings.listeningStats')}</h3>
             </div>
 
             <div className="listening-heatmap-card">
@@ -151,63 +157,59 @@ export default function ListeningHeatmap() {
                 ) : (
                     <>
                         {hasListeningData ? (
-                            <>
-                                <div className="listening-heatmap-board">
-                                    <div className="listening-heatmap-months" aria-hidden="true">
-                                        <div className="listening-heatmap-month-spacer" />
-                                        <div className="listening-heatmap-month-row">
-                                            {monthLabels.map(({ label, weekIndex, span }) => (
-                                                <span
-                                                    key={`${label}-${weekIndex}`}
-                                                    className="listening-heatmap-month-label"
-                                                    style={{ gridColumn: `${weekIndex + 1} / span ${span}` }}
-                                                >
-                                                    {label}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <div className="listening-heatmap-grid-shell">
-                                        <div className="listening-heatmap-weekdays" aria-hidden="true">
-                                            {WEEKDAY_LABELS.map((label, index) => (
-                                                <span key={`${label || 'weekday'}-${index}`}>{label}</span>
-                                            ))}
-                                        </div>
-
-                                        <div className="listening-heatmap-grid" role="list" aria-label="Hoeraktivitaet der letzten 365 Tage">
-                                            {heatmapWeeks.map((week, weekIndex) => (
-                                                <div key={`week-${weekIndex}`} className="listening-heatmap-week">
-                                                    {week.map((day, dayIndex) => {
-                                                        if (!day) {
-                                                            return <span key={`empty-${weekIndex}-${dayIndex}`} className="listening-heatmap-cell is-empty" aria-hidden="true" />;
-                                                        }
-
-                                                        const level = getHeatmapLevel(day.listenedSeconds, maxListenedSeconds);
-                                                        const label = getHeatmapCellLabel(day);
-
-                                                        return (
-                                                            <span
-                                                                key={day.date}
-                                                                role="listitem"
-                                                                className={`listening-heatmap-cell level-${level}`}
-                                                                data-tooltip={label}
-                                                                title={label}
-                                                                aria-label={label}
-                                                            />
-                                                        );
-                                                    })}
-                                                </div>
-                                            ))}
-                                        </div>
+                            <div className="listening-heatmap-board">
+                                <div className="listening-heatmap-months" aria-hidden="true">
+                                    <div className="listening-heatmap-month-spacer" />
+                                    <div className="listening-heatmap-month-row">
+                                        {monthLabels.map(({ label, weekIndex, span }) => (
+                                            <span
+                                                key={`${label}-${weekIndex}`}
+                                                className="listening-heatmap-month-label"
+                                                style={{ gridColumn: `${weekIndex + 1} / span ${span}` }}
+                                            >
+                                                {label}
+                                            </span>
+                                        ))}
                                     </div>
                                 </div>
-                            </>
+
+                                <div className="listening-heatmap-grid-shell">
+                                    <div className="listening-heatmap-weekdays" aria-hidden="true">
+                                        {weekdayLabels.map((label, index) => (
+                                            <span key={`${label || 'weekday'}-${index}`}>{label}</span>
+                                        ))}
+                                    </div>
+
+                                    <div className="listening-heatmap-grid" role="list" aria-label={t('settings.heatmapAria')}>
+                                        {heatmapWeeks.map((week, weekIndex) => (
+                                            <div key={`week-${weekIndex}`} className="listening-heatmap-week">
+                                                {week.map((day, dayIndex) => {
+                                                    if (!day) {
+                                                        return <span key={`empty-${weekIndex}-${dayIndex}`} className="listening-heatmap-cell is-empty" aria-hidden="true" />;
+                                                    }
+
+                                                    const level = getHeatmapLevel(day.listenedSeconds, maxListenedSeconds);
+                                                    const label = getHeatmapCellLabel(day);
+
+                                                    return (
+                                                        <span
+                                                            key={day.date}
+                                                            role="listitem"
+                                                            className={`listening-heatmap-cell level-${level}`}
+                                                            data-tooltip={label}
+                                                            title={label}
+                                                            aria-label={label}
+                                                        />
+                                                    );
+                                                })}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
                         ) : (
                             <div className="listening-heatmap-empty">
-                                <p>
-                                    Noch keine Hördaten vorhanden. Spiele ab jetzt Episoden ab, dann füllt sich die Heatmap automatisch.
-                                </p>
+                                <p>{t('settings.noListeningData')}</p>
                             </div>
                         )}
                     </>

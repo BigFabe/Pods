@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { Bookmark, BookmarkCheck } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
+import { useI18n } from '../../contexts/I18nContext';
 import { liveSync } from '../../services/liveSync';
 
 interface ListenLaterToggleButtonProps {
@@ -19,6 +20,7 @@ export default function ListenLaterToggleButton({
     const [isInListenLater, setIsInListenLater] = useState(initialIsInListenLater ?? false);
     const [isLoading, setIsLoading] = useState(initialIsInListenLater === undefined);
     const [isSaving, setIsSaving] = useState(false);
+    const { t } = useI18n();
 
     useEffect(() => {
         let isMounted = true;
@@ -95,6 +97,8 @@ export default function ListenLaterToggleButton({
         }
     };
 
+    const label = isInListenLater ? t('listenLater.remove') : t('listenLater.add');
+
     return (
         <button
             type="button"
@@ -102,8 +106,8 @@ export default function ListenLaterToggleButton({
             onClick={handleToggle}
             disabled={isLoading || isSaving}
             aria-pressed={isInListenLater}
-            aria-label={isInListenLater ? 'Aus Später Hören entfernen' : 'Zu Später Hören hinzufügen'}
-            title={isInListenLater ? 'Aus Später Hören entfernen' : 'Zu Später Hören hinzufügen'}
+            aria-label={label}
+            title={label}
         >
             {isInListenLater ? <BookmarkCheck size={20} /> : <Bookmark size={20} />}
         </button>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { podcastsApi } from '../services/api';
+import { useI18n } from '../contexts/I18nContext';
 import { usePlayerControls, usePlayerState } from '../contexts/PlayerContext';
 import type { Episode } from '../types/episode';
 import EpisodeRow from '../components/Library/EpisodeRow';
@@ -11,6 +12,7 @@ import '../styles/app.css';
 
 export default function SearchPage() {
     const [searchParams] = useSearchParams();
+    const { locale, t } = useI18n();
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -19,6 +21,7 @@ export default function SearchPage() {
     const { currentEpisode } = usePlayerState();
     const { play } = usePlayerControls();
     const query = useMemo(() => (searchParams.get('q') || '').trim(), [searchParams]);
+    const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
     useEffect(() => {
         let cancelled = false;
@@ -55,7 +58,7 @@ export default function SearchPage() {
 
                 setEpisodes([]);
                 setTotalHits(0);
-                setError(requestError.response?.data?.error || 'Suche fehlgeschlagen');
+                setError(requestError.response?.data?.error || t('search.failed'));
             })
             .finally(() => {
                 if (!cancelled) {
@@ -66,7 +69,7 @@ export default function SearchPage() {
         return () => {
             cancelled = true;
         };
-    }, [query]);
+    }, [query, t]);
 
     const handlePlay = useCallback((episode: Episode) => {
         play(episode);
@@ -87,19 +90,21 @@ export default function SearchPage() {
         <>
             <div className="search-page">
                 {query ? (
-                    <p className="search-page-summary">{`${totalHits} Treffer für "${query}"`}</p>
+                    <p className="search-page-summary">
+                        {t('search.resultsFor', { count: numberFormatter.format(totalHits), query })}
+                    </p>
                 ) : null}
 
                 {!query ? (
                     <div className="empty-state search-empty-state">
-                        <h3>Suchbegriff eingeben</h3>
-                        <ul className="search-syntax-list empty-state-copy" aria-label="Suchsyntax Beispiele">
-                            <li><code>"exakte phrase"</code> für genaue Treffer</li>
-                            <li><code>wort1 OR wort2</code> für Alternativen</li>
-                            <li><code>-wort</code> zum Ausschließen</li>
-                            <li><code>2020..2024</code> für Zahlenbereiche</li>
-                            <li><code>sort:latest</code> für neueste Folgen zuerst</li>
-                            <li><code>sort:listend</code> für zuletzt gehörte zuerst</li>
+                        <h3>{t('search.enterTerm')}</h3>
+                        <ul className="search-syntax-list empty-state-copy" aria-label={t('search.syntaxExamples')}>
+                            <li><code>"exact phrase"</code> {t('search.syntax.exactPhrase')}</li>
+                            <li><code>term1 OR term2</code> {t('search.syntax.alternatives')}</li>
+                            <li><code>-term</code> {t('search.syntax.exclude')}</li>
+                            <li><code>2020..2024</code> {t('search.syntax.range')}</li>
+                            <li><code>sort:latest</code> {t('search.syntax.latest')}</li>
+                            <li><code>sort:listend</code> {t('search.syntax.listened')}</li>
                         </ul>
                     </div>
                 ) : loading ? (
@@ -108,14 +113,14 @@ export default function SearchPage() {
                     </div>
                 ) : error ? (
                     <div className="empty-state search-empty-state">
-                        <h3>Suche momentan nicht verfuegbar</h3>
+                        <h3>{t('search.unavailable')}</h3>
                         <p className="empty-state-copy">{error}</p>
                     </div>
                 ) : episodes.length === 0 ? (
                     <div className="empty-state search-empty-state">
-                        <h3>Keine Folgen gefunden</h3>
+                        <h3>{t('search.noEpisodes')}</h3>
                         <p className="empty-state-copy">
-                            Für "{query}" wurden keine Folgentitel gefunden.
+                            {t('search.noEpisodesFor', { query })}
                         </p>
                     </div>
                 ) : (

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { podcastsApi, type PodcastPreview } from '../services/api';
+import { useI18n } from '../contexts/I18nContext';
 import { usePodcastLibrary } from '../contexts/PodcastLibraryContext';
 import { useProgressiveList } from '../hooks/useProgressiveList';
 import { Episode } from '../types/episode';
@@ -22,6 +23,7 @@ export default function PodcastPreviewPage() {
     const [loading, setLoading] = useState(true);
     const [subscribing, setSubscribing] = useState(false);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+    const { t } = useI18n();
     const { refreshPodcasts } = usePodcastLibrary();
     const navigate = useNavigate();
     const location = useLocation();
@@ -108,9 +110,9 @@ export default function PodcastPreviewPage() {
     if (!podcast) {
         return (
             <div className="empty-state">
-                <h3>Podcast nicht gefunden</h3>
+                <h3>{t('podcast.notFound')}</h3>
                 <button className="btn btn-primary" onClick={() => navigate(backTo)}>
-                    Zurück
+                    {t('preview.back')}
                 </button>
             </div>
         );
@@ -130,7 +132,7 @@ export default function PodcastPreviewPage() {
                     </div>
 
                     <button className="btn btn-primary" onClick={handleSubscribe} disabled={subscribing}>
-                        {subscribing ? 'Wird hinzugefügt...' : 'Abonnieren'}
+                        {subscribing ? t('preview.subscribing') : t('common.subscribe')}
                     </button>
                 </div>
 
@@ -152,7 +154,7 @@ export default function PodcastPreviewPage() {
                     <div className="podcast-header-info">
                         <div className="podcast-header-meta">
                             {podcast.author ? <p className="podcast-header-author">{podcast.author}</p> : null}
-                            <span className="podcast-header-stat">{episodes.length} Episoden</span>
+                            <span className="podcast-header-stat">{episodes.length} {t('common.episodes')}</span>
                         </div>
 
                         <div className="podcast-header-description">
@@ -164,7 +166,7 @@ export default function PodcastPreviewPage() {
                                     {podcast.description}
                                 </ReactMarkdown>
                             ) : (
-                                <p>Keine Beschreibung verfügbar.</p>
+                                <p>{t('common.noDescription')}</p>
                             )}
                         </div>
                     </div>
@@ -173,16 +175,14 @@ export default function PodcastPreviewPage() {
                 <section className="section-reveal section-delay-1">
                     <div className="episode-list podcast-episodes">
                         <div className="section-header podcast-episodes-header">
-                            <h3>Episoden</h3>
+                            <h3>{t('common.episodes')}</h3>
                             <span className="podcast-header-stat">{episodes.length}</span>
                         </div>
 
                         {episodes.length === 0 ? (
                             <div className="podcast-episodes-empty">
-                                <h3>Noch keine Episoden</h3>
-                                <p className="empty-state-copy">
-                                    Die Episoden dieses Podcasts sind noch nicht verfuegbar.
-                                </p>
+                                <h3>{t('podcast.noEpisodesYet')}</h3>
+                                <p className="empty-state-copy">{t('podcast.noEpisodesCopy')}</p>
                             </div>
                         ) : (
                             visibleItems.map((episode) => (
@@ -204,7 +204,7 @@ export default function PodcastPreviewPage() {
                 {hasMore && (
                     <div className="list-load-more-wrap">
                         <button className="btn btn-secondary" onClick={loadMore}>
-                            Mehr laden ({visibleCount}/{totalCount})
+                            {t('common.loadMore', { visibleCount, totalCount })}
                         </button>
                     </div>
                 )}
