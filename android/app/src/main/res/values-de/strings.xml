@@ -51,6 +51,22 @@
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_data">Daten</string>
+    <string name="settings_background_episode_sync">Episoden-Sync im Hintergrund</string>
+    <string name="settings_background_episode_sync_copy">Legt fest, ob neue Episoden geladen werden, wenn die App geschlossen ist. App-Start und Pull-to-refresh synchronisieren immer.</string>
+    <string name="settings_background_episode_sync_interval">Intervall</string>
+    <string name="settings_background_episode_sync_interval_30m">Alle 30 Minuten</string>
+    <string name="settings_background_episode_sync_interval_1h">Jede Stunde</string>
+    <string name="settings_background_episode_sync_interval_2h">Alle 2 Stunden</string>
+    <string name="settings_background_episode_sync_interval_4h">Alle 4 Stunden</string>
+    <string name="settings_background_episode_sync_interval_6h">Alle 6 Stunden</string>
+    <string name="settings_background_episode_sync_interval_12h">Alle 12 Stunden</string>
+    <string name="settings_background_episode_sync_interval_24h">Alle 24 Stunden</string>
+    <string name="settings_background_episode_sync_wifi_only">Nur WLAN</string>
+    <string name="settings_background_episode_sync_wifi_only_copy">Keine mobilen/getakteten Daten für den Episoden-Sync im Hintergrund nutzen.</string>
+    <string name="settings_background_episode_sync_charging">Nur beim Laden</string>
+    <string name="settings_background_episode_sync_charging_copy">Episoden-Sync im Hintergrund nur ausführen, wenn das Gerät am Strom hängt.</string>
+    <string name="settings_background_episode_sync_battery_not_low">Nur wenn Akku nicht niedrig ist</string>
+    <string name="settings_background_episode_sync_battery_not_low_copy">Überspringt den Episoden-Sync, wenn Android niedrigen Akkustand meldet.</string>
     <string name="settings_full_sync">Vollständig mit dem Server synchronisieren</string>
     <string name="settings_full_sync_copy">Lädt alle Podcasts und Episoden komplett neu vom Server.</string>
     <string name="settings_full_sync_success">✓ Vollständige Synchronisierung erfolgreich abgeschlossen</string>
@@ -74,6 +90,7 @@
     <string name="settings_android_device_name">Android-App</string>
 
     <string name="home_title">Podcasts</string>
+    <string name="drawer_home">Home</string>
     <string name="home_completed_episodes">Fertig gehörte Episoden</string>
     <string name="home_listen_later">Später hören</string>
     <string name="home_add_podcast">Podcast hinzufügen</string>
@@ -83,6 +100,10 @@
     <string name="home_no_podcasts">Noch keine Podcasts</string>
     <string name="home_add_first_podcast">Tippe auf +, um deinen ersten Podcast hinzuzufügen.</string>
     <string name="home_see_all">Alle anzeigen</string>
+    <string name="bottom_nav_podcasts">Podcasts</string>
+    <string name="bottom_nav_recent">Neue</string>
+    <string name="bottom_nav_continue">Weiter</string>
+    <string name="bottom_nav_later">Später</string>
 
     <string name="continue_listening_title">Weiterhören</string>
     <string name="continue_listening_empty">Keine begonnenen Episoden</string>
@@ -149,7 +170,7 @@
     <string name="episode_later">Später</string>
     <string name="episode_completed">Fertig</string>
     <string name="episode_done">Erledigt</string>
-    <string name="episode_description">BESCHREIBUNG</string>
+    <string name="episode_description">Beschreibung</string>
     <string name="episode_not_found">Episode nicht gefunden.</string>
 
     <string name="player_title">Wird abgespielt</string>
@@ -168,4 +189,6 @@
 
     <string name="media_unknown_episode">Unbekannte Episode</string>
     <string name="media_unknown_podcast">Unbekannter Podcast</string>
+    <string name="common_search">Suchen</string>
+    <string name="common_no_search_results">Keine Ergebnisse</string>
 </resources>

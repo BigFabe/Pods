@@ -3,8 +3,9 @@ package com.podcastclient.ui.screens.listenLater
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -18,36 +19,91 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.podcastclient.R
 import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
+import com.podcastclient.ui.components.AppNavigationDrawer
 import com.podcastclient.ui.components.EpisodeListItem
+import com.podcastclient.ui.components.MainDrawerDestination
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
+import com.podcastclient.ui.components.SearchTopAppBar
+import com.podcastclient.ui.components.searchScore
+import com.podcastclient.ui.screens.home.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListenLaterScreen(
-    onBackClick: () -> Unit,
+    onHomeClick: () -> Unit,
+    onPodcastsClick: () -> Unit,
+    onRecentsClick: () -> Unit,
+    onContinueListeningClick: () -> Unit,
+    onListenLaterClick: () -> Unit,
+    onCompletedClick: () -> Unit,
+    onPodcastClick: (Int) -> Unit,
+    onAddPodcastClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     onEpisodeClick: (Int) -> Unit,
     onMiniPlayerClick: () -> Unit,
     viewModel: ListenLaterViewModel = hiltViewModel(),
+    drawerViewModel: HomeViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val drawerUiState by drawerViewModel.uiState.collectAsState()
     val currentEpisode by playbackController.currentEpisode.collectAsState()
     val isPlaying by playbackController.isPlaying.collectAsState()
     val hasActiveEpisode = currentEpisode != null
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var searchActive by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredEpisodes = remember(uiState.episodes, searchQuery) {
+        if (searchQuery.isBlank()) {
+            uiState.episodes
+        } else {
+            uiState.episodes
+                .mapNotNull { episode -> episode.searchScore(searchQuery)?.let { it to episode } }
+                .sortedBy { it.first }
+                .map { it.second }
+        }
+    }
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
-    Scaffold(
-        topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.listen_later_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
-        },
+    LaunchedEffect(searchActive, searchQuery) {
+        if (searchActive) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    AppNavigationDrawer(
+        selectedDestination = MainDrawerDestination.ListenLater,
+        podcasts = drawerUiState.podcasts,
+        onHomeClick = onHomeClick,
+        onPodcastsClick = onPodcastsClick,
+        onRecentsClick = onRecentsClick,
+        onContinueListeningClick = onContinueListeningClick,
+        onListenLaterClick = onListenLaterClick,
+        onCompletedClick = onCompletedClick,
+        onPodcastClick = onPodcastClick,
+        onAddPodcastClick = onAddPodcastClick,
+        onSettingsClick = onSettingsClick
+    ) { openDrawer ->
+        Scaffold(
+            topBar = {
+                SearchTopAppBar(
+                    title = stringResource(R.string.listen_later_title),
+                    searchActive = searchActive,
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    onSearchClick = { searchActive = true },
+                    onCloseSearch = {
+                        searchQuery = ""
+                        searchActive = false
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = openDrawer) {
+                            Icon(Icons.Default.Menu, contentDescription = null)
+                        }
+                    },
+                    scrollBehavior = scrollBehavior
+                )
+            },
         bottomBar = {
             PlaybackMiniPlayerBar(
                 playbackController = playbackController,
@@ -80,8 +136,19 @@ fun ListenLaterScreen(
                         )
                     }
                 }
+            } else if (filteredEpisodes.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.common_no_search_results),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -89,7 +156,7 @@ fun ListenLaterScreen(
                         bottom = if (hasActiveEpisode) 80.dp else 16.dp
                     )
                 ) {
-                    items(uiState.episodes, key = { it.id }) { episode ->
+                    items(filteredEpisodes, key = { it.id }) { episode ->
                         SwipeableEpisodeItem(
                             episode = episode,
                             isPlaying = currentEpisode?.id == episode.id && isPlaying,
@@ -113,11 +180,11 @@ fun ListenLaterScreen(
                             },
                             onResetProgress = { viewModel.resetProgress(episode.id) }
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     }
                 }
             }
         }
+    }
     }
 }
 

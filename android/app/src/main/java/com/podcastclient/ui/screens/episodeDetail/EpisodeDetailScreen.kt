@@ -1,9 +1,9 @@
 package com.podcastclient.ui.screens.episodeDetail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,19 +21,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,13 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.podcastclient.R
+import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.HtmlDescription
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
@@ -70,11 +64,13 @@ fun EpisodeDetailScreen(
     viewModel: EpisodeDetailViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val selectedEpisodeId = episodeId
     val uiState by viewModel.uiState.collectAsState()
     val currentEpisode by playbackController.currentEpisode.collectAsState()
     val isPlaying by playbackController.isPlaying.collectAsState()
     val episode = uiState.episode
-    val showMiniPlayer = currentEpisode != null && currentEpisode?.id != episode?.id
+    val showMiniPlayer = currentEpisode != null
 
     Scaffold(
         topBar = {
@@ -96,117 +92,31 @@ fun EpisodeDetailScreen(
             }
         }
     ) { paddingValues ->
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
+        when {
+            uiState.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
             }
-        } else if (episode != null) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = if (showMiniPlayer) 80.dp else 16.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    BoxWithConstraints(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val coverSize = (maxWidth * 0.65f).coerceIn(180.dp, 320.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(coverSize)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            AsyncImage(
-                                model = episode.displayImageUrl,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                    }
-                }
 
-                item {
-                    Text(
-                        text = episode.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                item {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AssistChip(
-                            onClick = { onPodcastClick(episode.podcastId) },
-                            label = { Text(episode.podcastTitle ?: stringResource(R.string.common_unknown_podcast)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Podcasts, contentDescription = null)
-                            }
-                        )
-                    }
-                }
-
-                item {
-                    val metadata = buildList {
-                        episode.pubDate?.let { add(formatDate(it)) }
-                        episode.duration?.let { add(formatDuration(it)) }
-                    }
-                    if (metadata.isNotEmpty()) {
-                        Text(
-                            text = metadata.joinToString(" • "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-
-                if ((episode.currentTime ?: 0.0) > 0.0) {
-                    item {
-                        ElevatedCard(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.episode_progress, (episode.progressPercent * 100).toInt()),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { episode.progressPercent },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    FilledTonalButton(
-                        onClick = {
+            episode != null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                ) {
+                    EpisodeHeader(
+                        episode = episode,
+                        isCurrentEpisode = currentEpisode?.id == episode.id,
+                        isPlaying = currentEpisode?.id == episode.id && isPlaying,
+                        isInListenLater = uiState.isInListenLater,
+                        onPodcastClick = { onPodcastClick(episode.podcastId) },
+                        onPlayClick = {
                             if (currentEpisode?.id == episode.id) {
                                 playbackController.togglePlayPause()
                             } else {
@@ -216,100 +126,194 @@ fun EpisodeDetailScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = if (currentEpisode?.id == episode.id && isPlaying) {
-                                Icons.Default.Pause
-                            } else {
-                                Icons.Default.PlayArrow
-                            },
-                            contentDescription = null
+                        onToggleListenLater = { viewModel.toggleListenLater() },
+                        onMarkCompleted = { viewModel.markAsCompleted() }
+                    )
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 14.dp,
+                            bottom = 24.dp
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(if ((episode.currentTime ?: 0.0) > 0.0) R.string.episode_resume else R.string.common_play))
-                    }
-                }
-
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { viewModel.toggleListenLater() },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = if (uiState.isInListenLater) {
-                                    Icons.Default.Schedule
-                                } else {
-                                    Icons.Outlined.Schedule
-                                },
-                                contentDescription = null
+                        item {
+                            HtmlDescription(
+                                html = episode.description,
+                                modifier = Modifier.fillMaxWidth(),
+                                onTimestampClick = { timestampMs ->
+                                    if (currentEpisode?.id == episode.id) {
+                                        playbackController.seekTo(timestampMs)
+                                    } else {
+                                        playbackController.playEpisode(episode, timestampMs)
+                                    }
+                                }
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(if (uiState.isInListenLater) R.string.episode_in_list else R.string.episode_later))
-                        }
-
-                        OutlinedButton(
-                            onClick = { viewModel.markAsCompleted() },
-                            modifier = Modifier.weight(1f),
-                            enabled = !episode.completed
-                        ) {
-                            Icon(
-                                imageVector = if (episode.completed) {
-                                    Icons.Default.CheckCircle
-                                } else {
-                                    Icons.Default.Check
-                                },
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(if (episode.completed) R.string.episode_completed else R.string.episode_done))
                         }
                     }
                 }
+            }
 
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Text(
-                            text = stringResource(R.string.episode_description),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
-                    }
-                }
-
-                item {
-                    HtmlDescription(
-                        html = episode.description,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp)
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = uiState.error ?: stringResource(R.string.episode_not_found),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
-        } else {
-            Box(
+        }
+    }
+}
+
+@Composable
+private fun EpisodeHeader(
+    episode: Episode,
+    isCurrentEpisode: Boolean,
+    isPlaying: Boolean,
+    isInListenLater: Boolean,
+    onPodcastClick: () -> Unit,
+    onPlayClick: () -> Unit,
+    onToggleListenLater: () -> Unit,
+    onMarkCompleted: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = episode.displayImageUrl,
+                contentDescription = episode.title,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable(onClick = onPodcastClick),
+                contentScale = ContentScale.Crop
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp)
             ) {
                 Text(
-                    text = uiState.error ?: stringResource(R.string.episode_not_found),
+                    text = episode.podcastTitle ?: stringResource(R.string.common_unknown_podcast),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(onClick = onPodcastClick)
+                )
+                Text(
+                    text = episode.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull(
+                        episode.duration?.let(::formatDuration),
+                        episode.pubDate?.let(::formatDate)
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+
+        if ((episode.currentTime ?: 0.0) > 0.0 && !episode.completed) {
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { episode.progressPercent },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EpisodeAction(
+                icon = {
+                    Icon(
+                        imageVector = if (isInListenLater) Icons.Default.Schedule else Icons.Outlined.Schedule,
+                        contentDescription = null
+                    )
+                },
+                label = stringResource(if (isInListenLater) R.string.episode_in_list else R.string.episode_later),
+                onClick = onToggleListenLater
+            )
+            EpisodeAction(
+                icon = {
+                    Icon(
+                        imageVector = if (isCurrentEpisode && isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = null
+                    )
+                },
+                label = stringResource(if ((episode.currentTime ?: 0.0) > 0.0) R.string.episode_resume else R.string.common_play),
+                onClick = onPlayClick
+            )
+            EpisodeAction(
+                icon = {
+                    Icon(
+                        imageVector = if (episode.completed) Icons.Default.CheckCircle else Icons.Default.Check,
+                        contentDescription = null
+                    )
+                },
+                label = stringResource(if (episode.completed) R.string.episode_completed else R.string.episode_done),
+                onClick = onMarkCompleted,
+                enabled = !episode.completed
+            )
+        }
+
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun EpisodeAction(
+    icon: @Composable () -> Unit,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true
+) {
+    Surface(
+        modifier = Modifier
+            .height(52.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            icon()
+            Spacer(modifier = Modifier.size(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1
+            )
         }
     }
 }
@@ -321,7 +325,7 @@ private fun formatDate(dateString: String): String {
         val date = parser.parse(dateString)
         date?.let { formatter.format(it) } ?: dateString
     } catch (_: Exception) {
-        dateString
+        dateString.take(10)
     }
 }
 

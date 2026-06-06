@@ -100,7 +100,6 @@ class PlaybackController @Inject constructor(
 
     fun playEpisode(episode: Episode, startPositionMs: Long = 0) {
         _currentEpisode.value = episode
-        progressSyncService.onPlaybackStarted()
 
         scope.launch {
             hydrateCurrentEpisode(episode.id)

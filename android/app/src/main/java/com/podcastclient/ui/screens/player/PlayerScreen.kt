@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +36,7 @@ import com.podcastclient.R
 import com.podcastclient.domain.model.EpisodeChapter
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.media.PlaybackState
+import com.podcastclient.ui.components.HtmlDescription
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -54,8 +57,7 @@ fun PlayerScreen(
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showEpisodeDescription by remember { mutableStateOf(false) }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val albumArtSize = (screenWidth - 48.dp).coerceIn(260.dp, 360.dp)
-    val chapterButtonMaxWidth = ((screenWidth / 2f) - 24.dp).coerceIn(120.dp, 280.dp)
+    val albumArtSize = (screenWidth - 64.dp).coerceIn(220.dp, 380.dp)
 
     LaunchedEffect(playbackState.currentEpisode?.id) {
         showEpisodeDescription = false
@@ -64,7 +66,7 @@ fun PlayerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.player_title)) },
+                title = { Text("") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
@@ -76,146 +78,146 @@ fun PlayerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(24.dp),
+                .padding(paddingValues),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(20.dp))
-
-            EpisodeFlipCard(
-                imageUrl = playbackState.currentEpisode?.displayImageUrl,
-                description = playbackState.currentEpisode?.description,
-                size = albumArtSize,
-                showDescription = showEpisodeDescription,
-                onToggle = { showEpisodeDescription = !showEpisodeDescription }
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Episode Title
-            Text(
-                text = playbackState.currentEpisode?.title ?: stringResource(R.string.player_empty),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Podcast Title
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = playbackState.currentEpisode?.podcastTitle ?: "",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                AsyncImage(
+                    model = playbackState.currentEpisode?.displayImageUrl,
+                    contentDescription = playbackState.currentEpisode?.title,
                     modifier = Modifier
-                        .clickable(enabled = playbackState.currentEpisode != null) {
-                            playbackState.currentEpisode?.podcastId?.let(onPodcastClick)
-                        }
+                        .size(albumArtSize)
+                        .clickable { showEpisodeDescription = !showEpisodeDescription },
+                    contentScale = ContentScale.Fit
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = playbackState.currentEpisode?.podcastTitle.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = playbackState.currentEpisode != null) {
+                            playbackState.currentEpisode?.podcastId?.let(onPodcastClick)
+                        }
+                        .padding(vertical = 2.dp)
+                )
+                Text(
+                    text = playbackState.currentEpisode?.title ?: stringResource(R.string.player_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                )
+            }
 
-            val chapters = playbackState.currentEpisode?.chapters.orEmpty()
+            val officialChapters = playbackState.currentEpisode?.chapters.orEmpty()
+            val descriptionChapters = remember(playbackState.currentEpisode?.description) {
+                parseDescriptionChapters(playbackState.currentEpisode?.description)
+            }
+            val chapters = officialChapters.ifEmpty { descriptionChapters }
             val currentChapter = getCurrentChapter(
                 chapters = chapters,
                 positionMs = playbackState.currentPositionMs
             )
 
-            if (chapters.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { showEpisodeDescription = !showEpisodeDescription },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = currentChapter?.title ?: "-",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier
-                            .widthIn(max = chapterButtonMaxWidth)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showChapterSheet = true }
-                            .padding(horizontal = 2.dp, vertical = 2.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "•",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = formatPlaybackSpeed(playbackState.playbackSpeed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showSpeedSheet = true }
-                            .padding(horizontal = 2.dp, vertical = 2.dp)
-                    )
+                    Icon(Icons.Default.Info, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.episode_description))
                 }
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TextButton(
-                        onClick = { showSpeedSheet = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                if (chapters.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    OutlinedButton(
+                        onClick = { showChapterSheet = true },
+                        modifier = Modifier.weight(1f)
                     ) {
+                        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = formatPlaybackSpeed(playbackState.playbackSpeed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1
+                            text = currentChapter?.title ?: "-",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ProgressSlider(
+                        playbackState = playbackState,
+                        chapters = chapters,
+                        onSeek = { playbackController.seekTo(it) }
+                    )
 
-            // Progress Slider
-            ProgressSlider(
-                playbackState = playbackState,
-                chapters = chapters,
-                onSeek = { playbackController.seekTo(it) }
-            )
+                    Spacer(modifier = Modifier.height(12.dp))
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Playback Controls
-            PlaybackControls(
-                isPlaying = playbackState.isPlaying,
-                hasChapters = playbackState.currentEpisode?.chapters?.isNotEmpty() == true,
-                onPlayPause = { playbackController.togglePlayPause() },
-                onPreviousChapter = { playbackController.seekToPreviousChapter() },
-                onSeekBackward = { playbackController.seekBackward() },
-                onSeekForward = { playbackController.seekForward() },
-                onNextChapter = { playbackController.seekToNextChapter() }
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
+                    PlaybackControls(
+                        isPlaying = playbackState.isPlaying,
+                        hasChapters = chapters.isNotEmpty(),
+                        playbackSpeed = playbackState.playbackSpeed,
+                        onPlayPause = { playbackController.togglePlayPause() },
+                        onPreviousChapter = {
+                            getPreviousChapterStartMs(chapters, playbackState.currentPositionMs)?.let(playbackController::seekTo)
+                        },
+                        onSeekBackward = { playbackController.seekBackward() },
+                        onSeekForward = { playbackController.seekForward() },
+                        onNextChapter = {
+                            getNextChapterStartMs(chapters, playbackState.currentPositionMs)?.let(playbackController::seekTo)
+                        },
+                        onSpeedClick = { showSpeedSheet = true }
+                    )
+                }
+            }
         }
 
-        if (showChapterSheet && playbackState.currentEpisode?.chapters?.isNotEmpty() == true) {
+        val officialSheetChapters = playbackState.currentEpisode?.chapters.orEmpty()
+        val descriptionSheetChapters = remember(playbackState.currentEpisode?.description) {
+            parseDescriptionChapters(playbackState.currentEpisode?.description)
+        }
+        val sheetChapters = officialSheetChapters.ifEmpty { descriptionSheetChapters }
+
+        if (showChapterSheet && sheetChapters.isNotEmpty()) {
             ChapterPickerSheet(
-                chapters = playbackState.currentEpisode?.chapters.orEmpty(),
+                chapters = sheetChapters,
                 currentPositionMs = playbackState.currentPositionMs,
                 onDismiss = { showChapterSheet = false },
                 onChapterSelected = { chapter ->
@@ -234,6 +236,47 @@ fun PlayerScreen(
                     showSpeedSheet = false
                 }
             )
+        }
+
+        if (showEpisodeDescription) {
+            EpisodeDescriptionSheet(
+                title = playbackState.currentEpisode?.title ?: stringResource(R.string.player_empty),
+                description = playbackState.currentEpisode?.description,
+                onTimestampClick = { playbackController.seekTo(it) },
+                onDismiss = { showEpisodeDescription = false }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EpisodeDescriptionSheet(
+    title: String,
+    description: String?,
+    onTimestampClick: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp)
+        ) {
+            item {
+                HtmlDescription(
+                    html = description,
+                    modifier = Modifier.fillMaxWidth(),
+                    onTimestampClick = onTimestampClick
+                )
+            }
         }
     }
 }
@@ -462,11 +505,13 @@ private fun buildChapterFractions(
 private fun PlaybackControls(
     isPlaying: Boolean,
     hasChapters: Boolean,
+    playbackSpeed: Float,
     onPlayPause: () -> Unit,
     onPreviousChapter: () -> Unit,
     onSeekBackward: () -> Unit,
     onSeekForward: () -> Unit,
-    onNextChapter: () -> Unit
+    onNextChapter: () -> Unit,
+    onSpeedClick: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -474,15 +519,21 @@ private fun PlaybackControls(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
-            onClick = onPreviousChapter,
-            enabled = hasChapters,
+            onClick = onSpeedClick,
             modifier = Modifier.size(52.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.SkipPrevious,
-                contentDescription = stringResource(R.string.player_previous_chapter),
-                modifier = Modifier.size(28.dp)
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Default.Speed,
+                    contentDescription = stringResource(R.string.player_playback_speed),
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = formatPlaybackSpeed(playbackSpeed),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
+                )
+            }
         }
 
         IconButton(
@@ -496,7 +547,7 @@ private fun PlaybackControls(
             )
         }
 
-        FilledIconButton(
+        IconButton(
             onClick = onPlayPause,
             modifier = Modifier.size(72.dp)
         ) {
@@ -519,7 +570,7 @@ private fun PlaybackControls(
         }
 
         IconButton(
-            onClick = onNextChapter,
+            onClick = if (hasChapters) onNextChapter else onPreviousChapter,
             enabled = hasChapters,
             modifier = Modifier.size(52.dp)
         ) {
@@ -542,6 +593,71 @@ private fun getCurrentChapter(
         .sortedBy { it.startTimeSeconds }
         .lastOrNull { it.startTimeSeconds <= currentSeconds + 1.0 }
         ?: chapters.firstOrNull()
+}
+
+private fun getNextChapterStartMs(chapters: List<EpisodeChapter>, positionMs: Long): Long? {
+    val currentSeconds = positionMs / 1000.0
+    return chapters
+        .sortedBy { it.startTimeSeconds }
+        .firstOrNull { it.startTimeSeconds > currentSeconds + 1.0 }
+        ?.startTimeMs
+}
+
+private fun getPreviousChapterStartMs(chapters: List<EpisodeChapter>, positionMs: Long): Long? {
+    val sortedChapters = chapters.sortedBy { it.startTimeSeconds }
+    if (sortedChapters.isEmpty()) return null
+
+    val currentSeconds = positionMs / 1000.0
+    val currentChapterIndex = sortedChapters.indexOfLast { it.startTimeSeconds <= currentSeconds + 1.0 }
+    if (currentChapterIndex < 0) return 0L
+
+    val currentChapter = sortedChapters[currentChapterIndex]
+    val targetIndex = if (currentSeconds - currentChapter.startTimeSeconds <= 3.0) {
+        currentChapterIndex - 1
+    } else {
+        currentChapterIndex
+    }
+    return if (targetIndex >= 0) sortedChapters[targetIndex].startTimeMs else 0L
+}
+
+private val descriptionChapterRegex = Regex("\\(?((?:\\d{1,2}:)?\\d{1,2}:\\d{2})\\)?\\s*([^\\n\\r<]*)")
+
+private fun parseDescriptionChapters(description: String?): List<EpisodeChapter> {
+    if (description.isNullOrBlank()) return emptyList()
+
+    val normalized = description
+        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("<[^>]*>"), " ")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace(Regex("[\\t ]+"), " ")
+
+    return descriptionChapterRegex.findAll(normalized)
+        .mapNotNull { match ->
+            val timestamp = match.groupValues[1]
+            val title = match.groupValues[2].trim().ifBlank { timestamp }
+            parseChapterTimestampSeconds(timestamp)?.let { seconds ->
+                EpisodeChapter(startTimeSeconds = seconds, title = title)
+            }
+        }
+        .distinctBy { it.startTimeMs }
+        .sortedBy { it.startTimeSeconds }
+        .toList()
+}
+
+private fun parseChapterTimestampSeconds(timestamp: String): Double? {
+    val parts = timestamp.split(":").mapNotNull { it.toLongOrNull() }
+    if (parts.size !in 2..3) return null
+
+    val totalSeconds = if (parts.size == 3) {
+        parts[0] * 3600 + parts[1] * 60 + parts[2]
+    } else {
+        parts[0] * 60 + parts[1]
+    }
+    return totalSeconds.toDouble()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

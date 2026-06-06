@@ -9,6 +9,7 @@ data class Episode(
     val audioUrl: String,
     val imageUrl: String?,
     val duration: Int?,
+    val fileSizeBytes: Long? = null,
     val pubDate: String?,
     val currentTime: Double? = null,
     val completed: Boolean = false,

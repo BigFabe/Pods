@@ -1,7 +1,13 @@
 package com.podcastclient.ui.components
 
+import android.os.Build
 import android.text.Html
+import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.view.View
 import android.widget.TextView
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +22,8 @@ import org.commonmark.parser.Parser
 import org.commonmark.renderer.html.HtmlRenderer
 
 private val htmlTagRegex = Regex("<\\s*/?\\s*[a-zA-Z][^>]*>")
-private val chapterTimestampRegex = Regex("(?<=\\S)\\s+(?=\\d{1,2}:\\d{2}:\\d{2}\\b)")
+private val chapterTimestampRegex = Regex("(?<=\\S)\\s+(?=\\(?\\d{1,2}:\\d{2}(?::\\d{2})?\\)?)")
+private val clickableTimestampRegex = Regex("\\b(?:\\d{1,2}:)?\\d{1,3}:\\d{2}\\b")
 private val markdownParser: Parser = Parser.builder().build()
 private val markdownRenderer: HtmlRenderer = HtmlRenderer.builder()
     .softbreak("<br />\n")
@@ -37,19 +44,59 @@ private fun toDisplayHtml(description: String, emptyText: String): String {
     }
 }
 
+private fun parseTimestampMs(timestamp: String): Long? {
+    val parts = timestamp.split(":").mapNotNull { it.toLongOrNull() }
+    if (parts.size !in 2..3) return null
+
+    val totalSeconds = if (parts.size == 3) {
+        parts[0] * 3600 + parts[1] * 60 + parts[2]
+    } else {
+        parts[0] * 60 + parts[1]
+    }
+    return totalSeconds * 1000
+}
+
+private fun withClickableTimestamps(
+    text: Spanned,
+    onTimestampClick: ((Long) -> Unit)?
+): Spanned {
+    if (onTimestampClick == null) return text
+
+    val spannable = SpannableString(text)
+    clickableTimestampRegex.findAll(text).forEach { match ->
+        val timestampMs = parseTimestampMs(match.value) ?: return@forEach
+        spannable.setSpan(
+            object : ClickableSpan() {
+                override fun onClick(widget: View) {
+                    onTimestampClick(timestampMs)
+                }
+            },
+            match.range.first,
+            match.range.last + 1,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+    }
+    return spannable
+}
+
 @Composable
 fun HtmlDescription(
     html: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTimestampClick: ((Long) -> Unit)? = null
 ) {
     val textColor = MaterialTheme.colorScheme.onSurface
+    val linkColor = MaterialTheme.colorScheme.primary
     val emptyText = stringResource(R.string.common_no_description_available)
     val description = html ?: ""
     val renderedHtml = remember(description, emptyText) {
         toDisplayHtml(description, emptyText)
     }
-    val parsedHtml = remember(renderedHtml) {
-        Html.fromHtml(renderedHtml, Html.FROM_HTML_MODE_LEGACY)
+    val parsedHtml = remember(renderedHtml, onTimestampClick) {
+        withClickableTimestamps(
+            Html.fromHtml(renderedHtml, Html.FROM_HTML_MODE_LEGACY),
+            onTimestampClick
+        )
     }
 
     AndroidView(
@@ -59,13 +106,17 @@ fun HtmlDescription(
             TextView(context).apply {
                 movementMethod = LinkMovementMethod.getInstance()
                 includeFontPadding = false
-                textSize = 15f
-                setLineSpacing(0f, 1f)
+                textSize = 16f
+                setLineSpacing(4f, 1.05f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    justificationMode = Layout.JUSTIFICATION_MODE_INTER_WORD
+                }
             }
         },
         update = { textView ->
             textView.text = parsedHtml
             textView.setTextColor(textColor.toArgb())
+            textView.setLinkTextColor(linkColor.toArgb())
         }
     )
 }

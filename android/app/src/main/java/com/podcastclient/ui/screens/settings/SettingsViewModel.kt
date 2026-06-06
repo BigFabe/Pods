@@ -7,6 +7,8 @@ import com.podcastclient.R
 import com.podcastclient.data.repository.AppLanguage
 import com.podcastclient.data.repository.AppearanceMode
 import com.podcastclient.data.repository.DeviceSettingsRepository
+import com.podcastclient.data.repository.EpisodeBackgroundSyncMode
+import com.podcastclient.data.repository.EpisodeBackgroundSyncSettings
 import com.podcastclient.data.repository.LanguageSettingsRepository
 import com.podcastclient.data.repository.PlaybackSettingsRepository
 import com.podcastclient.data.repository.SettingsRepository
@@ -36,6 +38,8 @@ data class SettingsUiState(
     val isSavingPlaybackSettings: Boolean = false,
     val playbackSettingsError: String? = null,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
+    val episodeBackgroundSyncMode: EpisodeBackgroundSyncMode = EpisodeBackgroundSyncMode.BATTERY_SAVER,
+    val episodeBackgroundSyncSettings: EpisodeBackgroundSyncSettings = EpisodeBackgroundSyncSettings(),
     val isSyncing: Boolean = false,
     val syncSuccess: Boolean = false,
     val syncError: String? = null,
@@ -101,6 +105,16 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            settingsRepository.episodeBackgroundSyncMode.collect { mode ->
+                _uiState.update { it.copy(episodeBackgroundSyncMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.episodeBackgroundSyncSettings.collect { settings ->
+                _uiState.update { it.copy(episodeBackgroundSyncSettings = settings) }
+            }
+        }
+        viewModelScope.launch {
             val cachedDefaultPlaybackRate = settingsRepository.getDefaultPlaybackRateSync()
             _uiState.update {
                 it.copy(
@@ -121,6 +135,32 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setAppearanceMode(mode)
         }
+    }
+
+    fun setEpisodeBackgroundSyncMode(mode: EpisodeBackgroundSyncMode) {
+        viewModelScope.launch {
+            settingsRepository.setEpisodeBackgroundSyncMode(mode)
+        }
+    }
+
+    fun setEpisodeBackgroundSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setEpisodeBackgroundSyncEnabled(enabled) }
+    }
+
+    fun setEpisodeBackgroundSyncIntervalMinutes(intervalMinutes: Int) {
+        viewModelScope.launch { settingsRepository.setEpisodeBackgroundSyncIntervalMinutes(intervalMinutes) }
+    }
+
+    fun setEpisodeBackgroundSyncUnmeteredOnly(unmeteredOnly: Boolean) {
+        viewModelScope.launch { settingsRepository.setEpisodeBackgroundSyncUnmeteredOnly(unmeteredOnly) }
+    }
+
+    fun setEpisodeBackgroundSyncRequiresCharging(requiresCharging: Boolean) {
+        viewModelScope.launch { settingsRepository.setEpisodeBackgroundSyncRequiresCharging(requiresCharging) }
+    }
+
+    fun setEpisodeBackgroundSyncRequiresBatteryNotLow(requiresBatteryNotLow: Boolean) {
+        viewModelScope.launch { settingsRepository.setEpisodeBackgroundSyncRequiresBatteryNotLow(requiresBatteryNotLow) }
     }
 
     fun setAppLanguage(language: AppLanguage) {

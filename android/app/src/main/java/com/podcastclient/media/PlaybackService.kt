@@ -87,6 +87,8 @@ class PlaybackService : MediaSessionService() {
         private const val TAG = "PlaybackService"
         private const val PROGRESS_SAVE_INTERVAL = 5000L // 5 seconds
         private const val DEFAULT_COMPLETION_THRESHOLD_PERCENT = 95
+        private const val SEEK_FORWARD_MS = 30_000L
+        private const val SEEK_BACKWARD_MS = 10_000L
         const val SESSION_COMMAND_SEEK_FORWARD = "SEEK_FORWARD_30"
         const val SESSION_COMMAND_SEEK_BACKWARD = "SEEK_BACKWARD_10"
         const val SESSION_COMMAND_SEEK_TO_POSITION = "SEEK_TO_POSITION"
@@ -226,11 +228,11 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             return when (customCommand.customAction) {
                 SESSION_COMMAND_SEEK_FORWARD -> {
-                    player?.let { it.seekTo(it.currentPosition + 30_000) }
+                    player?.let { it.seekTo((it.currentPosition + SEEK_FORWARD_MS).coerceAtMost(it.duration.takeIf { durationMs -> durationMs > 0 } ?: Long.MAX_VALUE)) }
                     SettableFuture.create<SessionResult>().apply { set(SessionResult(SessionResult.RESULT_SUCCESS)) }
                 }
                 SESSION_COMMAND_SEEK_BACKWARD -> {
-                    player?.let { it.seekTo((it.currentPosition - 10_000).coerceAtLeast(0)) }
+                    player?.let { it.seekTo((it.currentPosition - SEEK_BACKWARD_MS).coerceAtLeast(0)) }
                     SettableFuture.create<SessionResult>().apply { set(SessionResult(SessionResult.RESULT_SUCCESS)) }
                 }
                 SESSION_COMMAND_SEEK_TO_POSITION -> {
@@ -623,6 +625,46 @@ class PlaybackService : MediaSessionService() {
                 return
             }
             super.seekTo(mediaItemIndex, positionMs)
+        }
+
+        override fun seekBack() {
+            seekBy(-SEEK_BACKWARD_MS)
+        }
+
+        override fun seekForward() {
+            seekBy(SEEK_FORWARD_MS)
+        }
+
+        override fun seekToPrevious() {
+            seekBy(-SEEK_BACKWARD_MS)
+        }
+
+        override fun seekToPreviousMediaItem() {
+            seekBy(-SEEK_BACKWARD_MS)
+        }
+
+        override fun seekToPreviousWindow() {
+            seekBy(-SEEK_BACKWARD_MS)
+        }
+
+        override fun seekToNext() {
+            seekBy(SEEK_FORWARD_MS)
+        }
+
+        override fun seekToNextMediaItem() {
+            seekBy(SEEK_FORWARD_MS)
+        }
+
+        override fun seekToNextWindow() {
+            seekBy(SEEK_FORWARD_MS)
+        }
+
+        private fun seekBy(deltaMs: Long) {
+            val duration = duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+            val targetPositionMs = (currentPosition + deltaMs)
+                .coerceAtLeast(0L)
+                .coerceAtMost(duration)
+            super.seekTo(targetPositionMs)
         }
     }
 
