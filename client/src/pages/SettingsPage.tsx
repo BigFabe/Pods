@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import ThemeSwitcher from '../components/Settings/ThemeSwitcher';
 import ListeningHeatmap from '../components/Settings/ListeningHeatmap';
 import { useI18n } from '../contexts/I18nContext';
 import { useServerSettings } from '../contexts/ServerSettingsContext';
-import { aiAdSkippingSettingsApi, deviceSettingsApi, podcastsApi, type AiAdSkippingSettings } from '../services/api';
+import { aiAdSkippingSettingsApi, deviceSettingsApi, podcastsApi, type AiAdSkippingDebugResult, type AiAdSkippingSettings } from '../services/api';
+import type { Episode } from '../types/episode';
 import type { PodcastSummary } from '../types/podcast';
 import { getPlaybackDeviceId } from '../utils/playbackIdentity';
 
@@ -54,6 +55,12 @@ export default function SettingsPage() {
     const [isSavingAiSettings, setIsSavingAiSettings] = useState(false);
     const [aiSettingsError, setAiSettingsError] = useState<string | null>(null);
     const [aiSettingsSuccess, setAiSettingsSuccess] = useState<string | null>(null);
+    const [debugPodcast, setDebugPodcast] = useState<PodcastSummary | null>(null);
+    const [debugEpisodes, setDebugEpisodes] = useState<Episode[]>([]);
+    const [isLoadingDebugEpisodes, setIsLoadingDebugEpisodes] = useState(false);
+    const [debugEpisodeId, setDebugEpisodeId] = useState<number | null>(null);
+    const [debugResult, setDebugResult] = useState<AiAdSkippingDebugResult | null>(null);
+    const [debugError, setDebugError] = useState<string | null>(null);
 
     useEffect(() => {
         setCompletionThresholdInput(String(completionThresholdPercent));
@@ -239,6 +246,48 @@ export default function SettingsPage() {
         updateAiSettingsInput({
             podcastIds: aiSettings.podcastIds.filter((id) => id !== podcastId)
         });
+    };
+
+    const openDebugPodcast = async (podcast: PodcastSummary) => {
+        setDebugPodcast(podcast);
+        setDebugEpisodes([]);
+        setDebugResult(null);
+        setDebugError(null);
+        setIsLoadingDebugEpisodes(true);
+
+        try {
+            const response = await podcastsApi.getEpisodes(podcast.id);
+            setDebugEpisodes(response.data);
+        } catch (error) {
+            console.error('Failed to load debug episodes:', error);
+            setDebugError(t('settings.aiDebugLoadEpisodesError'));
+        } finally {
+            setIsLoadingDebugEpisodes(false);
+        }
+    };
+
+    const closeDebugPodcast = () => {
+        setDebugPodcast(null);
+        setDebugEpisodes([]);
+        setDebugEpisodeId(null);
+        setDebugResult(null);
+        setDebugError(null);
+    };
+
+    const runDebugEpisode = async (episodeId: number) => {
+        setDebugEpisodeId(episodeId);
+        setDebugResult(null);
+        setDebugError(null);
+
+        try {
+            const result = await aiAdSkippingSettingsApi.debugEpisode(episodeId);
+            setDebugResult(result);
+        } catch (error) {
+            console.error('Failed to debug AI ad skipping episode:', error);
+            setDebugError(t('settings.aiDebugRunError'));
+        } finally {
+            setDebugEpisodeId(null);
+        }
     };
 
     const handleAiSettingsSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -541,14 +590,24 @@ export default function SettingsPage() {
                             ) : selectedAiPodcasts.map((podcast) => (
                                 <div className="settings-ai-table-row" key={podcast.id} role="row">
                                     <span>{podcast.title}</span>
-                                    <button
-                                        type="button"
-                                        className="btn btn-ghost btn-icon"
-                                        onClick={() => handleRemoveAiPodcast(podcast.id)}
-                                        aria-label={t('settings.aiRemovePodcast')}
-                                    >
-                                        <Trash2 size={18} />
-                                    </button>
+                                    <div className="settings-ai-row-actions">
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost btn-icon"
+                                            onClick={() => openDebugPodcast(podcast)}
+                                            aria-label={t('settings.aiDebugPodcast')}
+                                        >
+                                            <Pencil size={18} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost btn-icon"
+                                            onClick={() => handleRemoveAiPodcast(podcast.id)}
+                                            aria-label={t('settings.aiRemovePodcast')}
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -568,6 +627,75 @@ export default function SettingsPage() {
                 {aiSettingsError && <p className="error-message">{aiSettingsError}</p>}
                 {aiSettingsSuccess && <p className="success-message">{aiSettingsSuccess}</p>}
             </section>
+
+
+            {debugPodcast && (
+                <div className="settings-ai-debug-backdrop" role="presentation" onClick={closeDebugPodcast}>
+                    <div
+                        className="settings-ai-debug-modal card"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="aiDebugTitle"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="settings-ai-debug-header">
+                            <div>
+                                <h3 id="aiDebugTitle">{t('settings.aiDebugTitle')}</h3>
+                                <p className="settings-section-copy">{debugPodcast.title}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-icon"
+                                onClick={closeDebugPodcast}
+                                aria-label={t('common.close')}
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="settings-ai-debug-content">
+                            <div className="settings-ai-debug-episodes">
+                                {isLoadingDebugEpisodes ? (
+                                    <p className="settings-device-hint">{t('common.loading')}</p>
+                                ) : debugEpisodes.length === 0 ? (
+                                    <p className="settings-device-hint">{t('settings.aiDebugNoEpisodes')}</p>
+                                ) : debugEpisodes.map((episode) => (
+                                    <div className="settings-ai-debug-episode-row" key={episode.id}>
+                                        <span>{episode.title}</span>
+                                        <button
+                                            type="button"
+                                            className="btn btn-secondary"
+                                            onClick={() => runDebugEpisode(episode.id)}
+                                            disabled={debugEpisodeId === episode.id}
+                                        >
+                                            <Play size={16} />
+                                            {debugEpisodeId === episode.id ? t('settings.aiDebugRunning') : t('settings.aiDebugRun')}
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="settings-ai-debug-result">
+                                <h4>{t('settings.aiDebugRemovedAds')}</h4>
+                                {debugError && <p className="error-message">{debugError}</p>}
+                                {debugResult ? (
+                                    debugResult.removedAdStrings.length > 0 ? (
+                                        <ul>
+                                            {debugResult.removedAdStrings.map((adString, index) => (
+                                                <li key={`${index}-${adString}`}>{adString}</li>
+                                            ))}
+                                        </ul>
+                                    ) : (
+                                        <p className="settings-device-hint">{debugResult.message || t('settings.aiDebugNoAdsRemoved')}</p>
+                                    )
+                                ) : (
+                                    <p className="settings-device-hint">{t('settings.aiDebugPickEpisode')}</p>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <div className="section-reveal section-delay-4">
                 <ThemeSwitcher />

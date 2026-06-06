@@ -89,6 +89,12 @@ export interface AiAdSkippingSettings {
     podcastIds: number[];
 }
 
+export interface AiAdSkippingDebugResult {
+    episodeId: number;
+    removedAdStrings: string[];
+    message: string;
+}
+
 export interface DeviceNameSettings {
     deviceName: string;
     defaultDeviceName: string;
@@ -264,6 +270,11 @@ export const aiAdSkippingSettingsApi = {
 
     update: async (settings: AiAdSkippingSettings): Promise<AiAdSkippingSettings> => {
         const response = await api.put('/settings/ai-ad-skipping', settings);
+        return response.data;
+    },
+
+    debugEpisode: async (episodeId: number): Promise<AiAdSkippingDebugResult> => {
+        const response = await api.post('/settings/ai-ad-skipping/debug-episode', { episodeId });
         return response.data;
     }
 };

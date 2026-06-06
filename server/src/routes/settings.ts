@@ -249,6 +249,29 @@ router.put('/ai-ad-skipping', (req: Request, res: Response) => {
     }
 });
 
+router.post('/ai-ad-skipping/debug-episode', (req: Request, res: Response) => {
+    try {
+        const episodeId = Number((req.body as { episodeId?: unknown }).episodeId);
+        if (!Number.isInteger(episodeId) || episodeId <= 0) {
+            return res.status(400).json({ error: 'Episode id is required' });
+        }
+
+        const episode = dbGet('SELECT id FROM episodes WHERE id = ?', [episodeId]);
+        if (!episode) {
+            return res.status(404).json({ error: 'Episode not found' });
+        }
+
+        res.json({
+            episodeId,
+            removedAdStrings: [],
+            message: 'Debug pipeline is not implemented yet. No ads were removed.',
+        });
+    } catch (error) {
+        console.error('Failed to debug AI ad skipping episode:', error);
+        res.status(500).json({ error: 'Failed to debug AI ad skipping episode' });
+    }
+});
+
 router.get('/device-name', (req: Request, res: Response) => {
     try {
         const identity = parseDeviceIdentity(req.query.deviceId, req.query.clientType);
