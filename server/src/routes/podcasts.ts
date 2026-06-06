@@ -1160,10 +1160,10 @@ router.delete('/:podcastId', async (req: Request, res: Response) => {
 
         if (episodeIds.length > 0) {
             const placeholders = episodeIds.map(() => '?').join(',');
-            // Delete progress for all episodes
+            // Delete dependent rows for all episodes before deleting episodes.
             dbRun(`DELETE FROM progress WHERE episode_id IN (${placeholders})`, episodeIds);
-            // Delete listen_later entries for all episodes
             dbRun(`DELETE FROM listen_later WHERE episode_id IN (${placeholders})`, episodeIds);
+            dbRun(`DELETE FROM listening_activity_events WHERE episode_id IN (${placeholders})`, episodeIds);
         }
 
         // Delete all episodes for this podcast
