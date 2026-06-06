@@ -91,6 +91,7 @@ export interface AiAdSkippingSettings {
 
 export interface AiAdSkippingDebugResult {
     episodeId: number;
+    transcript: string;
     removedAdStrings: string[];
     message: string;
 }

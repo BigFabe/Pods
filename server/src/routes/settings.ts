@@ -15,6 +15,7 @@ import {
     setCompletionThresholdPercent,
     setDefaultPlaybackRate,
 } from '../services/playbackSettings';
+import { debugAiAdSkippingEpisode } from '../services/aiAdSkipping';
 
 const router = Router();
 
@@ -249,26 +250,31 @@ router.put('/ai-ad-skipping', (req: Request, res: Response) => {
     }
 });
 
-router.post('/ai-ad-skipping/debug-episode', (req: Request, res: Response) => {
+router.post('/ai-ad-skipping/debug-episode', async (req: Request, res: Response) => {
     try {
         const episodeId = Number((req.body as { episodeId?: unknown }).episodeId);
         if (!Number.isInteger(episodeId) || episodeId <= 0) {
             return res.status(400).json({ error: 'Episode id is required' });
         }
 
-        const episode = dbGet('SELECT id FROM episodes WHERE id = ?', [episodeId]);
+        const episode = dbGet('SELECT id, title, audio_url FROM episodes WHERE id = ?', [episodeId]) as {
+            id: number;
+            title: string;
+            audio_url: string;
+        } | undefined;
         if (!episode) {
             return res.status(404).json({ error: 'Episode not found' });
         }
 
-        res.json({
-            episodeId,
-            removedAdStrings: [],
-            message: 'Debug pipeline is not implemented yet. No ads were removed.',
-        });
+        const result = await debugAiAdSkippingEpisode(getAiAdSkippingSettings(), episode);
+        res.json(result);
     } catch (error) {
+        if (error instanceof Error && error.message.startsWith('Missing AI ad skipping settings')) {
+            return res.status(400).json({ error: error.message });
+        }
+
         console.error('Failed to debug AI ad skipping episode:', error);
-        res.status(500).json({ error: 'Failed to debug AI ad skipping episode' });
+        res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to debug AI ad skipping episode' });
     }
 });
 
