@@ -15,7 +15,11 @@ import {
     setCompletionThresholdPercent,
     setDefaultPlaybackRate,
 } from '../services/playbackSettings';
-import { debugAiAdSkippingEpisode } from '../services/aiAdSkipping';
+import {
+    debugAiAdSkippingEpisode,
+    getProcessedAudioPath,
+    processAiAdSkippingEpisode,
+} from '../services/aiAdSkipping';
 
 const router = Router();
 
@@ -250,18 +254,22 @@ router.put('/ai-ad-skipping', (req: Request, res: Response) => {
     }
 });
 
+router.get('/ai-ad-skipping/audio/:fileName', (req: Request, res: Response) => {
+    const filePath = getProcessedAudioPath(req.params.fileName);
+    if (!filePath) {
+        return res.status(404).json({ error: 'Audio file not found' });
+    }
+
+    res.sendFile(filePath, (error) => {
+        if (error && !res.headersSent) {
+            res.status(404).json({ error: 'Audio file not found' });
+        }
+    });
+});
+
 router.post('/ai-ad-skipping/debug-episode', async (req: Request, res: Response) => {
     try {
-        const episodeId = Number((req.body as { episodeId?: unknown }).episodeId);
-        if (!Number.isInteger(episodeId) || episodeId <= 0) {
-            return res.status(400).json({ error: 'Episode id is required' });
-        }
-
-        const episode = dbGet('SELECT id, title, audio_url FROM episodes WHERE id = ?', [episodeId]) as {
-            id: number;
-            title: string;
-            audio_url: string;
-        } | undefined;
+        const episode = getEpisodeForAiAdSkipping(req.body);
         if (!episode) {
             return res.status(404).json({ error: 'Episode not found' });
         }
@@ -269,12 +277,29 @@ router.post('/ai-ad-skipping/debug-episode', async (req: Request, res: Response)
         const result = await debugAiAdSkippingEpisode(getAiAdSkippingSettings(), episode);
         res.json(result);
     } catch (error) {
-        if (error instanceof Error && error.message.startsWith('Missing AI ad skipping settings')) {
-            return res.status(400).json({ error: error.message });
+        handleAiAdSkippingError(error, res, 'Failed to debug AI ad skipping episode');
+    }
+});
+
+router.post('/ai-ad-skipping/process-episode', async (req: Request, res: Response) => {
+    try {
+        const episode = getEpisodeForAiAdSkipping(req.body);
+        if (!episode) {
+            return res.status(404).json({ error: 'Episode not found' });
         }
 
-        console.error('Failed to debug AI ad skipping episode:', error);
-        res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to debug AI ad skipping episode' });
+        const publicBaseUrl = `${req.protocol}://${req.get('host')}`;
+        const result = await processAiAdSkippingEpisode(getAiAdSkippingSettings(), episode, publicBaseUrl);
+        if (result.replaced && result.processedAudioUrl) {
+            dbRun(
+                'UPDATE episodes SET audio_url = ?, updated_at = ? WHERE id = ?',
+                [result.processedAudioUrl, new Date().toISOString(), episode.id]
+            );
+        }
+
+        res.json(result);
+    } catch (error) {
+        handleAiAdSkippingError(error, res, 'Failed to process AI ad skipping episode');
     }
 });
 
@@ -348,6 +373,32 @@ router.put('/device-name', (req: Request, res: Response) => {
         res.status(500).json({ error: 'Failed to update device name settings' });
     }
 });
+
+function getEpisodeForAiAdSkipping(body: unknown): { id: number; title: string; audio_url: string } | null {
+    const episodeId = Number((body as { episodeId?: unknown } | null)?.episodeId);
+    if (!Number.isInteger(episodeId) || episodeId <= 0) {
+        throw new Error('Episode id is required');
+    }
+
+    return dbGet('SELECT id, title, audio_url FROM episodes WHERE id = ?', [episodeId]) as {
+        id: number;
+        title: string;
+        audio_url: string;
+    } | null;
+}
+
+function handleAiAdSkippingError(error: unknown, res: Response, fallbackMessage: string) {
+    if (error instanceof Error && error.message === 'Episode id is required') {
+        return res.status(400).json({ error: error.message });
+    }
+
+    if (error instanceof Error && error.message.startsWith('Missing AI ad skipping settings')) {
+        return res.status(400).json({ error: error.message });
+    }
+
+    console.error(fallbackMessage, error);
+    res.status(500).json({ error: error instanceof Error ? error.message : fallbackMessage });
+}
 
 function parseDeviceIdentity(deviceId: unknown, clientType: unknown): { deviceId: string; clientType: ClientType } | null {
     if (typeof deviceId !== 'string' || deviceId.trim().length === 0) {

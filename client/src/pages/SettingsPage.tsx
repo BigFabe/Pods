@@ -5,7 +5,7 @@ import ThemeSwitcher from '../components/Settings/ThemeSwitcher';
 import ListeningHeatmap from '../components/Settings/ListeningHeatmap';
 import { useI18n } from '../contexts/I18nContext';
 import { useServerSettings } from '../contexts/ServerSettingsContext';
-import { aiAdSkippingSettingsApi, deviceSettingsApi, podcastsApi, type AiAdSkippingDebugResult, type AiAdSkippingSettings } from '../services/api';
+import { aiAdSkippingSettingsApi, deviceSettingsApi, podcastsApi, type AiAdSkippingDebugResult, type AiAdSkippingProcessResult, type AiAdSkippingSettings } from '../services/api';
 import type { Episode } from '../types/episode';
 import type { PodcastSummary } from '../types/podcast';
 import { getPlaybackDeviceId } from '../utils/playbackIdentity';
@@ -59,8 +59,9 @@ export default function SettingsPage() {
     const [debugEpisodes, setDebugEpisodes] = useState<Episode[]>([]);
     const [isLoadingDebugEpisodes, setIsLoadingDebugEpisodes] = useState(false);
     const [debugEpisodeId, setDebugEpisodeId] = useState<number | null>(null);
-    const [debugResult, setDebugResult] = useState<AiAdSkippingDebugResult | null>(null);
+    const [debugResult, setDebugResult] = useState<AiAdSkippingDebugResult | AiAdSkippingProcessResult | null>(null);
     const [debugError, setDebugError] = useState<string | null>(null);
+    const [processingEpisodeId, setProcessingEpisodeId] = useState<number | null>(null);
 
     useEffect(() => {
         setCompletionThresholdInput(String(completionThresholdPercent));
@@ -287,6 +288,25 @@ export default function SettingsPage() {
             setDebugError(t('settings.aiDebugRunError'));
         } finally {
             setDebugEpisodeId(null);
+        }
+    };
+
+    const processDebugEpisode = async (episodeId: number) => {
+        setProcessingEpisodeId(episodeId);
+        setDebugError(null);
+
+        try {
+            const result = await aiAdSkippingSettingsApi.processEpisode(episodeId);
+            setDebugResult(result);
+            if (debugPodcast) {
+                const response = await podcastsApi.getEpisodes(debugPodcast.id);
+                setDebugEpisodes(response.data);
+            }
+        } catch (error) {
+            console.error('Failed to process AI ad skipping episode:', error);
+            setDebugError(t('settings.aiProcessRunError'));
+        } finally {
+            setProcessingEpisodeId(null);
         }
     };
 
@@ -679,15 +699,30 @@ export default function SettingsPage() {
                                 <h4>{t('settings.aiDebugRemovedAds')}</h4>
                                 {debugError && <p className="error-message">{debugError}</p>}
                                 {debugResult ? (
-                                    debugResult.removedAdStrings.length > 0 ? (
-                                        <ul>
-                                            {debugResult.removedAdStrings.map((adString, index) => (
-                                                <li key={`${index}-${adString}`}>{adString}</li>
-                                            ))}
-                                        </ul>
-                                    ) : (
-                                        <p className="settings-device-hint">{debugResult.message || t('settings.aiDebugNoAdsRemoved')}</p>
-                                    )
+                                    <>
+                                        {debugResult.removedAdStrings.length > 0 ? (
+                                            <ul>
+                                                {debugResult.removedAdStrings.map((adString, index) => (
+                                                    <li key={`${index}-${adString}`}>{adString}</li>
+                                                ))}
+                                            </ul>
+                                        ) : (
+                                            <p className="settings-device-hint">{debugResult.message || t('settings.aiDebugNoAdsRemoved')}</p>
+                                        )}
+                                        {'replaced' in debugResult && debugResult.replaced && debugResult.processedAudioUrl && (
+                                            <p className="success-message">{t('settings.aiProcessReplaced')}</p>
+                                        )}
+                                        {debugResult.removedAdSegments.length > 0 && !(('replaced' in debugResult) && debugResult.replaced) && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-primary"
+                                                onClick={() => processDebugEpisode(debugResult.episodeId)}
+                                                disabled={processingEpisodeId === debugResult.episodeId}
+                                            >
+                                                {processingEpisodeId === debugResult.episodeId ? t('settings.aiProcessRunning') : t('settings.aiProcessReplaceAudio')}
+                                            </button>
+                                        )}
+                                    </>
                                 ) : (
                                     <p className="settings-device-hint">{t('settings.aiDebugPickEpisode')}</p>
                                 )}

@@ -93,7 +93,13 @@ export interface AiAdSkippingDebugResult {
     episodeId: number;
     transcript: string;
     removedAdStrings: string[];
+    removedAdSegments: Array<{ start: number; end: number; text: string }>;
     message: string;
+}
+
+export interface AiAdSkippingProcessResult extends AiAdSkippingDebugResult {
+    processedAudioUrl: string | null;
+    replaced: boolean;
 }
 
 export interface DeviceNameSettings {
@@ -276,6 +282,11 @@ export const aiAdSkippingSettingsApi = {
 
     debugEpisode: async (episodeId: number): Promise<AiAdSkippingDebugResult> => {
         const response = await api.post('/settings/ai-ad-skipping/debug-episode', { episodeId });
+        return response.data;
+    },
+
+    processEpisode: async (episodeId: number): Promise<AiAdSkippingProcessResult> => {
+        const response = await api.post('/settings/ai-ad-skipping/process-episode', { episodeId });
         return response.data;
     }
 };

@@ -29,7 +29,7 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Set timezone to Europe/Berlin (same as database)
-RUN apk add --no-cache tzdata && \
+RUN apk add --no-cache tzdata ffmpeg && \
     cp /usr/share/zoneinfo/Europe/Berlin /etc/localtime && \
     echo "Europe/Berlin" > /etc/timezone
 
