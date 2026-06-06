@@ -3,6 +3,7 @@ package com.podcastclient.ui.screens.completed
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -17,6 +18,8 @@ import com.podcastclient.R
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
+import com.podcastclient.ui.components.SearchTopAppBar
+import com.podcastclient.ui.components.searchScore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,13 +34,40 @@ fun CompletedScreen(
     val currentEpisode by playbackController.currentEpisode.collectAsState()
     val isPlaying by playbackController.isPlaying.collectAsState()
     val hasActiveEpisode = currentEpisode != null
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var searchActive by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredEpisodes = remember(uiState.episodes, searchQuery) {
+        if (searchQuery.isBlank()) {
+            uiState.episodes
+        } else {
+            uiState.episodes
+                .mapNotNull { episode -> episode.searchScore(searchQuery)?.let { it to episode } }
+                .sortedBy { it.first }
+                .map { it.second }
+        }
+    }
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    LaunchedEffect(searchActive, searchQuery) {
+        if (searchActive) {
+            listState.scrollToItem(0)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.completed_title)) },
+            SearchTopAppBar(
+                title = stringResource(R.string.completed_title),
+                searchActive = searchActive,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onSearchClick = { searchActive = true },
+                onCloseSearch = {
+                    searchQuery = ""
+                    searchActive = false
+                },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
@@ -82,15 +112,28 @@ fun CompletedScreen(
                     )
                 }
             }
+        } else if (filteredEpisodes.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.common_no_search_results),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = paddingValues.calculateTopPadding(),
                     bottom = if (hasActiveEpisode) 80.dp else 16.dp
                 )
             ) {
-                items(uiState.episodes, key = { it.id }) { episode ->
+                items(filteredEpisodes, key = { it.id }) { episode ->
                     EpisodeListItem(
                         episode = episode,
                         isPlaying = currentEpisode?.id == episode.id && isPlaying,
@@ -110,7 +153,6 @@ fun CompletedScreen(
                         onMarkAsDone = null,
                         onResetProgress = { viewModel.resetProgress(episode.id) }
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }

@@ -18,6 +18,7 @@ import com.podcastclient.ui.screens.listenLater.ListenLaterScreen
 import com.podcastclient.ui.screens.completed.CompletedScreen
 import com.podcastclient.ui.screens.player.PlayerScreen
 import com.podcastclient.ui.screens.podcast.PodcastDetailScreen
+import com.podcastclient.ui.screens.podcasts.PodcastsScreen
 import com.podcastclient.ui.screens.recents.RecentsScreen
 import com.podcastclient.ui.screens.settings.SettingsScreen
 import com.podcastclient.ui.screens.settings.SetupScreen
@@ -25,6 +26,7 @@ import com.podcastclient.ui.screens.settings.SetupScreen
 sealed class Screen(val route: String) {
     data object Setup : Screen("setup")
     data object Home : Screen("home")
+    data object Podcasts : Screen("podcasts")
     data object PodcastDetail : Screen("podcast/{podcastId}") {
         fun createRoute(podcastId: Int) = "podcast/$podcastId"
     }
@@ -50,6 +52,13 @@ fun NavGraph(
     playbackController: PlaybackController,
     onMiniPlayerClick: () -> Unit
 ) {
+    fun navigateMainSection(route: String) {
+        navController.navigate(route) {
+            popUpTo(Screen.Home.route)
+            launchSingleTop = true
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -84,6 +93,9 @@ fun NavGraph(
                 onAddPodcastClick = {
                     navController.navigate(Screen.AddPodcast.route)
                 },
+                onPodcastsClick = {
+                    navController.navigate(Screen.Podcasts.route)
+                },
                 onRecentsClick = {
                     navController.navigate(Screen.Recents.route)
                 },
@@ -101,6 +113,28 @@ fun NavGraph(
                 },
                 onEpisodeClick = { episodeId ->
                     navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
+                },
+                onMiniPlayerClick = onMiniPlayerClick,
+                playbackController = playbackController
+            )
+        }
+
+        composable(Screen.Podcasts.route) {
+            PodcastsScreen(
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                onPodcastsClick = { },
+                onRecentsClick = { navigateMainSection(Screen.Recents.route) },
+                onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
+                onListenLaterClick = { navigateMainSection(Screen.ListenLater.route) },
+                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
+                onPodcastClick = { podcastId ->
+                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
+                },
+                onAddPodcastClick = {
+                    navController.navigate(Screen.AddPodcast.route)
+                },
+                onSettingsClick = {
+                    navController.navigate(Screen.Settings.route)
                 },
                 onMiniPlayerClick = onMiniPlayerClick,
                 playbackController = playbackController
@@ -148,7 +182,21 @@ fun NavGraph(
 
         composable(Screen.Recents.route) {
             RecentsScreen(
-                onBackClick = { navController.popBackStack() },
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
+                onRecentsClick = { },
+                onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
+                onListenLaterClick = { navigateMainSection(Screen.ListenLater.route) },
+                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
+                onPodcastClick = { podcastId ->
+                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
+                },
+                onAddPodcastClick = {
+                    navController.navigate(Screen.AddPodcast.route)
+                },
+                onSettingsClick = {
+                    navController.navigate(Screen.Settings.route)
+                },
                 onEpisodeClick = { episodeId ->
                     navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
                 },
@@ -159,7 +207,21 @@ fun NavGraph(
 
         composable(Screen.ContinueListening.route) {
             ContinueListeningScreen(
-                onBackClick = { navController.popBackStack() },
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
+                onRecentsClick = { navigateMainSection(Screen.Recents.route) },
+                onContinueListeningClick = { },
+                onListenLaterClick = { navigateMainSection(Screen.ListenLater.route) },
+                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
+                onPodcastClick = { podcastId ->
+                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
+                },
+                onAddPodcastClick = {
+                    navController.navigate(Screen.AddPodcast.route)
+                },
+                onSettingsClick = {
+                    navController.navigate(Screen.Settings.route)
+                },
                 onEpisodeClick = { episodeId ->
                     navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
                 },
@@ -170,7 +232,21 @@ fun NavGraph(
 
         composable(Screen.ListenLater.route) {
             ListenLaterScreen(
-                onBackClick = { navController.popBackStack() },
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
+                onRecentsClick = { navigateMainSection(Screen.Recents.route) },
+                onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
+                onListenLaterClick = { },
+                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
+                onPodcastClick = { podcastId ->
+                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
+                },
+                onAddPodcastClick = {
+                    navController.navigate(Screen.AddPodcast.route)
+                },
+                onSettingsClick = {
+                    navController.navigate(Screen.Settings.route)
+                },
                 onEpisodeClick = { episodeId ->
                     navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
                 },

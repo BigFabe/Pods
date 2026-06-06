@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +46,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -128,7 +129,7 @@ fun AddPodcastScreen(
 
     Scaffold(
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 title = { Text(stringResource(R.string.add_podcast_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
@@ -142,8 +143,8 @@ fun AddPodcastScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             item {
                 SearchInputCard(
@@ -300,34 +301,30 @@ private fun SearchInputCard(
     onQueryChange: (String) -> Unit,
     onSubscribeClick: () -> Unit
 ) {
-    Card {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.add_podcast_input_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+            Icon(
+                imageVector = if (isInputFeedUrl) Icons.Default.Podcasts else Icons.Default.Search,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 8.dp)
+                    .size(24.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                text = stringResource(R.string.add_podcast_input_copy),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             OutlinedTextField(
                 value = uiState.query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.add_podcast_input_label)) },
+                modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.add_podcast_input_placeholder)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (isInputFeedUrl) Icons.Default.Add else Icons.Default.Search,
-                        contentDescription = null
-                    )
-                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (isInputFeedUrl) KeyboardType.Uri else KeyboardType.Text,
@@ -342,22 +339,12 @@ private fun SearchInputCard(
                 ),
                 enabled = !uiState.isSubscribing,
                 isError = uiState.error != null,
-                supportingText = {
-                    Text(
-                        text = when {
-                            uiState.error != null -> uiState.error
-                            isInputFeedUrl -> stringResource(R.string.add_podcast_input_direct_feed)
-                            uiState.query.trim().length in 1 until MIN_SEARCH_QUERY_LENGTH -> stringResource(R.string.add_podcast_input_more_text)
-                            else -> stringResource(R.string.add_podcast_input_live_search)
-                        }
-                    )
-                }
+                supportingText = uiState.error?.let { { Text(it) } }
             )
 
             if (isInputFeedUrl) {
-                Button(
+                IconButton(
                     onClick = onSubscribeClick,
-                    modifier = Modifier.fillMaxWidth(),
                     enabled = !uiState.isSubscribing
                 ) {
                     if (uiState.isSubscribing) {
@@ -368,8 +355,6 @@ private fun SearchInputCard(
                         )
                     } else {
                         Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.add_podcast_subscribe_feed))
                     }
                 }
             }
@@ -382,7 +367,12 @@ private fun SectionIntro(
     title: String,
     subtitle: String
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -406,9 +396,12 @@ private fun ChartsHeaderCard(
     onCategorySelected: (String) -> Unit,
     filtersEnabled: Boolean
 ) {
-    Card {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SectionIntro(
@@ -499,72 +492,68 @@ private fun DiscoveryResultCard(
     onActionClick: () -> Unit,
     onCardClick: (() -> Unit)? = null
 ) {
-    Card {
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onCardClick != null) {
+                    Modifier.clickable(onClick = onCardClick)
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (onCardClick != null) {
-                        Modifier.clickable(onClick = onCardClick)
-                    } else {
-                        Modifier
-                    }
-                )
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                PodcastArtwork(
-                    imageUrl = imageUrl,
-                    title = title,
-                    modifier = Modifier.size(72.dp)
-                )
+            PodcastArtwork(
+                imageUrl = imageUrl,
+                title = title,
+                modifier = Modifier.size(56.dp)
+            )
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (author.isNotBlank()) {
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (author.isNotBlank()) {
-                        Text(
-                            text = author,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        text = supportingText,
+                        text = author,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            HorizontalDivider()
-
-            OutlinedButton(
+            IconButton(
                 onClick = onActionClick,
-                enabled = actionEnabled,
-                modifier = Modifier.fillMaxWidth()
+                enabled = actionEnabled
             ) {
-                Icon(actionIcon, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(actionLabel)
+                Icon(actionIcon, contentDescription = actionLabel)
             }
         }
+        HorizontalDivider(modifier = Modifier.padding(start = 88.dp))
     }
 }
 
@@ -576,7 +565,7 @@ private fun PodcastArtwork(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
@@ -606,7 +595,10 @@ private fun StatusCard(
     message: String,
     content: @Composable (() -> Unit)? = null
 ) {
-    Card {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

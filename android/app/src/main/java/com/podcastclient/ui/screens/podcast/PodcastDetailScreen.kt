@@ -3,12 +3,12 @@ package com.podcastclient.ui.screens.podcast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -27,6 +27,8 @@ import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
 import com.podcastclient.ui.components.EpisodeListItem
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
+import com.podcastclient.ui.components.SearchTopAppBar
+import com.podcastclient.ui.components.searchScore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,7 +44,26 @@ fun PodcastDetailScreen(
     val currentEpisode by playbackController.currentEpisode.collectAsState()
     val isPlaying by playbackController.isPlaying.collectAsState()
     val hasActiveEpisode = currentEpisode != null
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var searchActive by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredEpisodes = remember(uiState.episodes, searchQuery) {
+        if (searchQuery.isBlank()) {
+            uiState.episodes
+        } else {
+            uiState.episodes
+                .mapNotNull { episode -> episode.searchScore(searchQuery)?.let { it to episode } }
+                .sortedBy { it.first }
+                .map { it.second }
+        }
+    }
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    LaunchedEffect(searchActive, searchQuery) {
+        if (searchActive) {
+            listState.scrollToItem(0)
+        }
+    }
 
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -72,13 +93,15 @@ fun PodcastDetailScreen(
 
     Scaffold(
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        text = uiState.podcast?.title ?: stringResource(R.string.common_podcast),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            SearchTopAppBar(
+                title = uiState.podcast?.title ?: stringResource(R.string.common_podcast),
+                searchActive = searchActive,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onSearchClick = { searchActive = true },
+                onCloseSearch = {
+                    searchQuery = ""
+                    searchActive = false
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
@@ -91,10 +114,6 @@ fun PodcastDetailScreen(
                             modifier = Modifier.size(24.dp),
                             strokeWidth = 2.dp
                         )
-                    } else {
-                        IconButton(onClick = { viewModel.refresh() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.podcast_refresh))
-                        }
                     }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
@@ -135,6 +154,7 @@ fun PodcastDetailScreen(
                 .padding(paddingValues)
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -152,14 +172,30 @@ fun PodcastDetailScreen(
                 // Episodes Header
                 item {
                     Text(
-                        text = stringResource(R.string.podcast_episodes_count, uiState.episodes.size),
+                        text = stringResource(R.string.podcast_episodes_count, filteredEpisodes.size),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
 
                 // Episodes List
-                items(uiState.episodes, key = { it.id }) { episode ->
+                if (filteredEpisodes.isEmpty() && searchQuery.isNotBlank()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.common_no_search_results),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                }
+
+                items(filteredEpisodes, key = { it.id }) { episode ->
                     EpisodeListItem(
                         episode = episode,
                         isPlaying = currentEpisode?.id == episode.id && isPlaying,
@@ -189,7 +225,6 @@ fun PodcastDetailScreen(
                         },
                         onResetProgress = { viewModel.resetProgress(episode.id) }
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
@@ -202,42 +237,47 @@ private fun PodcastHeader(
     author: String?,
     description: String?
 ) {
-    Column(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(16.dp),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        Row(
-            verticalAlignment = Alignment.Top
-        ) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(120.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.Top
+            ) {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(104.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                    contentScale = ContentScale.Crop
+                )
 
-            Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(16.dp))
 
-            Column {
-                author?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
+                Column {
+                    author?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
 
-                description?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    description?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 5,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

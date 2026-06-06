@@ -56,6 +56,7 @@ export function initDatabase() {
       image_url TEXT,
       chapters_json TEXT,
       duration INTEGER,
+      file_size_bytes INTEGER,
       pub_date DATETIME,
       created_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')),
       updated_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -71,6 +72,10 @@ export function initDatabase() {
 
   try {
     dbRun(`ALTER TABLE episodes ADD COLUMN chapters_json TEXT`);
+  } catch (e) { }
+
+  try {
+    dbRun(`ALTER TABLE episodes ADD COLUMN file_size_bytes INTEGER`);
   } catch (e) { }
 
   try {
@@ -211,12 +216,13 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
   imageUrl?: string;
   chaptersJson?: string;
   duration?: number;
+  fileSizeBytes?: number;
   pubDate?: Date;
 }>): number {
   // Use ISO format timestamps for consistency with delta sync
   const insert = db.prepare(`
-    INSERT INTO episodes (podcast_id, guid, title, description, audio_url, image_url, chapters_json, duration, pub_date, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO episodes (podcast_id, guid, title, description, audio_url, image_url, chapters_json, duration, file_size_bytes, pub_date, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(podcast_id, guid) DO UPDATE SET
       title = excluded.title,
       description = excluded.description,
@@ -224,6 +230,7 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
       image_url = excluded.image_url,
       chapters_json = excluded.chapters_json,
       duration = excluded.duration,
+      file_size_bytes = excluded.file_size_bytes,
       pub_date = excluded.pub_date,
       updated_at = CASE
         WHEN episodes.title IS NOT excluded.title
@@ -232,6 +239,7 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
           OR episodes.image_url IS NOT excluded.image_url
           OR episodes.chapters_json IS NOT excluded.chapters_json
           OR episodes.duration IS NOT excluded.duration
+          OR episodes.file_size_bytes IS NOT excluded.file_size_bytes
           OR episodes.pub_date IS NOT excluded.pub_date
         THEN ?
         ELSE episodes.updated_at
@@ -251,6 +259,7 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
         ep.imageUrl || null,
         ep.chaptersJson || null,
         ep.duration || null,
+        ep.fileSizeBytes || null,
         ep.pubDate ? ep.pubDate.toISOString() : null,
         now, // created_at
         now, // updated_at for INSERT

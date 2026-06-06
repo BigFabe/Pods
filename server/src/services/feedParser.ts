@@ -16,6 +16,7 @@ interface Episode {
     audioUrl: string;
     imageUrl?: string;
     duration?: number;
+    fileSizeBytes?: number;
     pubDate?: Date;
     chaptersJson?: string;
 }
@@ -67,6 +68,7 @@ export async function parsePodcastFeed(feedUrl: string): Promise<PodcastFeed> {
                         audioUrl: item.enclosure?.url || '',
                         imageUrl: episodeImage,
                         duration: parseDuration(item.duration),
+                        fileSizeBytes: parseFileSize(item.enclosure?.length),
                         pubDate: item.pubDate ? new Date(item.pubDate) : undefined,
                         chaptersJson: chapters.length > 0 ? JSON.stringify(chapters) : undefined,
                     };
@@ -415,6 +417,12 @@ function parseDuration(duration?: string): number | undefined {
     // Handle seconds as number
     const seconds = parseInt(duration);
     return isNaN(seconds) ? undefined : seconds;
+}
+
+function parseFileSize(length?: string | number): number | undefined {
+    if (length === undefined || length === null) return undefined;
+    const bytes = typeof length === 'number' ? length : parseInt(length, 10);
+    return Number.isFinite(bytes) && bytes > 0 ? bytes : undefined;
 }
 
 function extractEpisodeDescription(item: any): string {

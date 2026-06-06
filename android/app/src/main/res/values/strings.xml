@@ -51,6 +51,22 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_data">Data</string>
+    <string name="settings_background_episode_sync">Background episode sync</string>
+    <string name="settings_background_episode_sync_copy">Controls whether new episodes are fetched when the app is closed. Opening the app and pull-to-refresh always still sync.</string>
+    <string name="settings_background_episode_sync_interval">Interval</string>
+    <string name="settings_background_episode_sync_interval_30m">Every 30 minutes</string>
+    <string name="settings_background_episode_sync_interval_1h">Every hour</string>
+    <string name="settings_background_episode_sync_interval_2h">Every 2 hours</string>
+    <string name="settings_background_episode_sync_interval_4h">Every 4 hours</string>
+    <string name="settings_background_episode_sync_interval_6h">Every 6 hours</string>
+    <string name="settings_background_episode_sync_interval_12h">Every 12 hours</string>
+    <string name="settings_background_episode_sync_interval_24h">Every 24 hours</string>
+    <string name="settings_background_episode_sync_wifi_only">Wi‑Fi only</string>
+    <string name="settings_background_episode_sync_wifi_only_copy">Do not use metered/mobile data for background episode sync.</string>
+    <string name="settings_background_episode_sync_charging">Only while charging</string>
+    <string name="settings_background_episode_sync_charging_copy">Runs background episode sync only when connected to power.</string>
+    <string name="settings_background_episode_sync_battery_not_low">Only when battery is not low</string>
+    <string name="settings_background_episode_sync_battery_not_low_copy">Skips background episode sync when Android reports low battery.</string>
     <string name="settings_full_sync">Full sync with server</string>
     <string name="settings_full_sync_copy">Completely refresh all podcasts and episodes from the server.</string>
     <string name="settings_full_sync_success">✓ Full sync completed successfully</string>
@@ -74,6 +90,7 @@
     <string name="settings_android_device_name">Android app</string>
 
     <string name="home_title">Podcasts</string>
+    <string name="drawer_home">Home</string>
     <string name="home_completed_episodes">Completed episodes</string>
     <string name="home_listen_later">Listen later</string>
     <string name="home_add_podcast">Add podcast</string>
@@ -83,6 +100,10 @@
     <string name="home_no_podcasts">No podcasts yet</string>
     <string name="home_add_first_podcast">Tap + to add your first podcast.</string>
     <string name="home_see_all">See all</string>
+    <string name="bottom_nav_podcasts">Podcasts</string>
+    <string name="bottom_nav_recent">Recent</string>
+    <string name="bottom_nav_continue">Continue</string>
+    <string name="bottom_nav_later">Later</string>
 
     <string name="continue_listening_title">Continue listening</string>
     <string name="continue_listening_empty">No episodes in progress</string>
@@ -149,7 +170,7 @@
     <string name="episode_later">Later</string>
     <string name="episode_completed">Completed</string>
     <string name="episode_done">Done</string>
-    <string name="episode_description">DESCRIPTION</string>
+    <string name="episode_description">Description</string>
     <string name="episode_not_found">Episode not found.</string>
 
     <string name="player_title">Now playing</string>
@@ -168,4 +189,6 @@
 
     <string name="media_unknown_episode">Unknown episode</string>
     <string name="media_unknown_podcast">Unknown podcast</string>
+    <string name="common_search">Search</string>
+    <string name="common_no_search_results">No results</string>
 </resources>

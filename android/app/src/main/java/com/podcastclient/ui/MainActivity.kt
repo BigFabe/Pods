@@ -28,6 +28,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.podcastclient.data.repository.AppLanguage
 import com.podcastclient.data.repository.AppearanceMode
+import com.podcastclient.data.repository.EpisodeBackgroundSyncSettings
 import com.podcastclient.data.repository.EpisodeSyncWorker
 import com.podcastclient.data.repository.LanguageSettingsRepository
 import com.podcastclient.data.repository.ProgressSyncService
@@ -74,7 +75,7 @@ class MainActivity : AppCompatActivity() {
 
         playbackController.initialize()
 
-        scheduleEpisodeSync()
+        observeEpisodeSyncSettings()
 
         lifecycleScope.launch {
             val serverUrl = settingsRepository.serverUrl.first()
@@ -130,23 +131,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun scheduleEpisodeSync() {
+    private fun observeEpisodeSyncSettings() {
+        lifecycleScope.launch {
+            settingsRepository.episodeBackgroundSyncSettings.collect { settings ->
+                scheduleEpisodeSync(settings)
+            }
+        }
+    }
+
+    private fun scheduleEpisodeSync(settings: EpisodeBackgroundSyncSettings) {
+        val workManager = WorkManager.getInstance(applicationContext)
+        if (!settings.enabled) {
+            workManager.cancelUniqueWork(EpisodeSyncWorker.WORK_NAME)
+            return
+        }
+
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiredNetworkType(if (settings.unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(settings.requiresBatteryNotLow)
+            .setRequiresCharging(settings.requiresCharging)
             .build()
 
-        val syncRequest = PeriodicWorkRequestBuilder<EpisodeSyncWorker>(
-            30, TimeUnit.MINUTES
-        )
+        val intervalMinutes = settings.intervalMinutes.coerceAtLeast(15).toLong()
+        val syncRequest = PeriodicWorkRequestBuilder<EpisodeSyncWorker>(intervalMinutes, TimeUnit.MINUTES)
             .setConstraints(constraints)
             .build()
 
-        WorkManager.getInstance(applicationContext)
-            .enqueueUniquePeriodicWork(
-                EpisodeSyncWorker.WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                syncRequest
-            )
+        workManager.enqueueUniquePeriodicWork(
+            EpisodeSyncWorker.WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            syncRequest
+        )
     }
 
     private fun requestNotificationPermission() {
