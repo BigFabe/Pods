@@ -21,8 +21,27 @@ const router = Router();
 const DEFAULT_ACCENT_COLOR = '#dc2626';
 const DEFAULT_APP_LANGUAGE = 'de';
 const MAX_DEVICE_NAME_LENGTH = 60;
+const AI_AD_SKIPPING_SETTINGS_KEY = 'ai_ad_skipping_settings';
 
 type AppLanguage = 'de' | 'en';
+
+type AiAdSkippingSettings = {
+    transcriptionBaseUrl: string;
+    transcriptionApiKey: string;
+    llmBaseUrl: string;
+    llmApiKey: string;
+    llmModel: string;
+    podcastIds: number[];
+};
+
+const DEFAULT_AI_AD_SKIPPING_SETTINGS: AiAdSkippingSettings = {
+    transcriptionBaseUrl: '',
+    transcriptionApiKey: '',
+    llmBaseUrl: '',
+    llmApiKey: '',
+    llmModel: '',
+    podcastIds: [],
+};
 
 function normalizeHexColor(value: string): string | null {
     const trimmed = value.trim();
@@ -44,6 +63,51 @@ function normalizeAppLanguage(value: unknown): AppLanguage | null {
 
     const normalized = value.trim().toLowerCase();
     return normalized === 'de' || normalized === 'en' ? normalized : null;
+}
+
+function normalizeStringSetting(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizePodcastIds(value: unknown): number[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return [...new Set(
+        value
+            .map((item) => Number(item))
+            .filter((item) => Number.isInteger(item) && item > 0)
+    )].sort((a, b) => a - b);
+}
+
+function normalizeAiAdSkippingSettings(value: unknown): AiAdSkippingSettings {
+    if (!value || typeof value !== 'object') {
+        return DEFAULT_AI_AD_SKIPPING_SETTINGS;
+    }
+
+    const settings = value as Partial<AiAdSkippingSettings>;
+    return {
+        transcriptionBaseUrl: normalizeStringSetting(settings.transcriptionBaseUrl),
+        transcriptionApiKey: normalizeStringSetting(settings.transcriptionApiKey),
+        llmBaseUrl: normalizeStringSetting(settings.llmBaseUrl),
+        llmApiKey: normalizeStringSetting(settings.llmApiKey),
+        llmModel: normalizeStringSetting(settings.llmModel),
+        podcastIds: normalizePodcastIds(settings.podcastIds),
+    };
+}
+
+function getAiAdSkippingSettings(): AiAdSkippingSettings {
+    const stored = dbGet('SELECT value FROM settings WHERE key = ?', [AI_AD_SKIPPING_SETTINGS_KEY]);
+    if (!stored?.value) {
+        return DEFAULT_AI_AD_SKIPPING_SETTINGS;
+    }
+
+    try {
+        return normalizeAiAdSkippingSettings(JSON.parse(stored.value));
+    } catch {
+        return DEFAULT_AI_AD_SKIPPING_SETTINGS;
+    }
 }
 
 router.get('/appearance', (_req: Request, res: Response) => {
@@ -158,6 +222,30 @@ router.put('/playback', (req: Request, res: Response) => {
 
         console.error('Failed to update playback settings:', error);
         res.status(500).json({ error: 'Failed to update playback settings' });
+    }
+});
+
+router.get('/ai-ad-skipping', (_req: Request, res: Response) => {
+    try {
+        res.json(getAiAdSkippingSettings());
+    } catch (error) {
+        console.error('Failed to load AI ad skipping settings:', error);
+        res.status(500).json({ error: 'Failed to load AI ad skipping settings' });
+    }
+});
+
+router.put('/ai-ad-skipping', (req: Request, res: Response) => {
+    try {
+        const settings = normalizeAiAdSkippingSettings(req.body);
+        dbRun(
+            'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+            [AI_AD_SKIPPING_SETTINGS_KEY, JSON.stringify(settings)]
+        );
+
+        res.json(settings);
+    } catch (error) {
+        console.error('Failed to update AI ad skipping settings:', error);
+        res.status(500).json({ error: 'Failed to update AI ad skipping settings' });
     }
 });
 

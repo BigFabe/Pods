@@ -80,6 +80,15 @@ export interface PlaybackSettings {
     defaultPlaybackRate: number;
 }
 
+export interface AiAdSkippingSettings {
+    transcriptionBaseUrl: string;
+    transcriptionApiKey: string;
+    llmBaseUrl: string;
+    llmApiKey: string;
+    llmModel: string;
+    podcastIds: number[];
+}
+
 export interface DeviceNameSettings {
     deviceName: string;
     defaultDeviceName: string;
@@ -243,6 +252,18 @@ export const playbackSettingsApi = {
 
     update: async (settings: Partial<PlaybackSettings>): Promise<PlaybackSettings> => {
         const response = await api.put('/settings/playback', settings);
+        return response.data;
+    }
+};
+
+export const aiAdSkippingSettingsApi = {
+    get: async (): Promise<AiAdSkippingSettings> => {
+        const response = await api.get('/settings/ai-ad-skipping');
+        return response.data;
+    },
+
+    update: async (settings: AiAdSkippingSettings): Promise<AiAdSkippingSettings> => {
+        const response = await api.put('/settings/ai-ad-skipping', settings);
         return response.data;
     }
 };

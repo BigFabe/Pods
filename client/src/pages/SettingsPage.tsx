@@ -1,17 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import ThemeSwitcher from '../components/Settings/ThemeSwitcher';
 import ListeningHeatmap from '../components/Settings/ListeningHeatmap';
 import { useI18n } from '../contexts/I18nContext';
 import { useServerSettings } from '../contexts/ServerSettingsContext';
-import { deviceSettingsApi } from '../services/api';
+import { aiAdSkippingSettingsApi, deviceSettingsApi, podcastsApi, type AiAdSkippingSettings } from '../services/api';
+import type { PodcastSummary } from '../types/podcast';
 import { getPlaybackDeviceId } from '../utils/playbackIdentity';
 
 const MIN_COMPLETION_THRESHOLD_PERCENT = 1;
 const MAX_COMPLETION_THRESHOLD_PERCENT = 100;
 const MIN_DEFAULT_PLAYBACK_RATE = 0.5;
 const MAX_DEFAULT_PLAYBACK_RATE = 3;
+
+const EMPTY_AI_AD_SKIPPING_SETTINGS: AiAdSkippingSettings = {
+    transcriptionBaseUrl: '',
+    transcriptionApiKey: '',
+    llmBaseUrl: '',
+    llmApiKey: '',
+    llmModel: '',
+    podcastIds: [],
+};
 
 export default function SettingsPage() {
     const navigate = useNavigate();
@@ -36,6 +46,14 @@ export default function SettingsPage() {
     const [completionThresholdInputError, setCompletionThresholdInputError] = useState<string | null>(null);
     const [defaultPlaybackRateInput, setDefaultPlaybackRateInput] = useState(String(defaultPlaybackRate));
     const [defaultPlaybackRateInputError, setDefaultPlaybackRateInputError] = useState<string | null>(null);
+    const [aiSettings, setAiSettings] = useState<AiAdSkippingSettings>(EMPTY_AI_AD_SKIPPING_SETTINGS);
+    const [savedAiSettings, setSavedAiSettings] = useState<AiAdSkippingSettings>(EMPTY_AI_AD_SKIPPING_SETTINGS);
+    const [podcasts, setPodcasts] = useState<PodcastSummary[]>([]);
+    const [selectedPodcastToAdd, setSelectedPodcastToAdd] = useState('');
+    const [isLoadingAiSettings, setIsLoadingAiSettings] = useState(true);
+    const [isSavingAiSettings, setIsSavingAiSettings] = useState(false);
+    const [aiSettingsError, setAiSettingsError] = useState<string | null>(null);
+    const [aiSettingsSuccess, setAiSettingsSuccess] = useState<string | null>(null);
 
     useEffect(() => {
         setCompletionThresholdInput(String(completionThresholdPercent));
@@ -46,6 +64,42 @@ export default function SettingsPage() {
         setDefaultPlaybackRateInput(String(defaultPlaybackRate));
         setDefaultPlaybackRateInputError(null);
     }, [defaultPlaybackRate]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const loadAiSettings = async () => {
+            try {
+                const [settings, podcastsResponse] = await Promise.all([
+                    aiAdSkippingSettingsApi.get(),
+                    podcastsApi.getAll()
+                ]);
+
+                if (!isMounted) {
+                    return;
+                }
+
+                setAiSettings(settings);
+                setSavedAiSettings(settings);
+                setPodcasts(podcastsResponse.data);
+            } catch (error) {
+                console.error('Failed to load AI ad skipping settings:', error);
+                if (isMounted) {
+                    setAiSettingsError(t('settings.aiAdSkipLoadError'));
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoadingAiSettings(false);
+                }
+            }
+        };
+
+        void loadAiSettings();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [t]);
 
     useEffect(() => {
         let isMounted = true;
@@ -154,6 +208,57 @@ export default function SettingsPage() {
     };
 
     const defaultPlaybackRateHasChanged = Number(defaultPlaybackRateInput) !== defaultPlaybackRate;
+
+    const updateAiSettingsInput = (updates: Partial<AiAdSkippingSettings>) => {
+        setAiSettings((current) => ({ ...current, ...updates }));
+        setAiSettingsError(null);
+        setAiSettingsSuccess(null);
+    };
+
+    const selectedAiPodcasts = podcasts
+        .filter((podcast) => aiSettings.podcastIds.includes(podcast.id))
+        .sort((a, b) => a.title.localeCompare(b.title));
+    const availableAiPodcasts = podcasts
+        .filter((podcast) => !aiSettings.podcastIds.includes(podcast.id))
+        .sort((a, b) => a.title.localeCompare(b.title));
+    const aiSettingsHasChanged = JSON.stringify(aiSettings) !== JSON.stringify(savedAiSettings);
+
+    const handleAddAiPodcast = () => {
+        const podcastId = Number(selectedPodcastToAdd);
+        if (!Number.isInteger(podcastId) || podcastId <= 0) {
+            return;
+        }
+
+        updateAiSettingsInput({
+            podcastIds: [...new Set([...aiSettings.podcastIds, podcastId])].sort((a, b) => a - b)
+        });
+        setSelectedPodcastToAdd('');
+    };
+
+    const handleRemoveAiPodcast = (podcastId: number) => {
+        updateAiSettingsInput({
+            podcastIds: aiSettings.podcastIds.filter((id) => id !== podcastId)
+        });
+    };
+
+    const handleAiSettingsSubmit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setIsSavingAiSettings(true);
+        setAiSettingsError(null);
+        setAiSettingsSuccess(null);
+
+        try {
+            const savedSettings = await aiAdSkippingSettingsApi.update(aiSettings);
+            setAiSettings(savedSettings);
+            setSavedAiSettings(savedSettings);
+            setAiSettingsSuccess(t('settings.aiAdSkipSaved'));
+        } catch (error) {
+            console.error('Failed to save AI ad skipping settings:', error);
+            setAiSettingsError(t('settings.aiAdSkipSaveError'));
+        } finally {
+            setIsSavingAiSettings(false);
+        }
+    };
 
     return (
         <div className="app-shell-page settings-page">
@@ -328,11 +433,147 @@ export default function SettingsPage() {
                 {playbackSettingsError && <p className="error-message">{playbackSettingsError}</p>}
             </section>
 
-            <div className="section-reveal section-delay-3">
+
+            <section className="card settings-section section-reveal section-delay-3">
+                <div className="section-header settings-section-header">
+                    <h3>{t('settings.aiAdSkip')}</h3>
+                </div>
+
+                <p className="settings-section-copy">{t('settings.aiAdSkipCopy')}</p>
+
+                <form className="settings-device-form" onSubmit={handleAiSettingsSubmit}>
+                    <div className="settings-ai-grid">
+                        <div className="form-group">
+                            <label htmlFor="aiTranscriptionBaseUrl">{t('settings.aiTranscriptionBaseUrl')}</label>
+                            <input
+                                id="aiTranscriptionBaseUrl"
+                                className="input"
+                                type="url"
+                                value={aiSettings.transcriptionBaseUrl}
+                                onChange={(event) => updateAiSettingsInput({ transcriptionBaseUrl: event.target.value })}
+                                placeholder="https://api.example.com/v1"
+                                disabled={isLoadingAiSettings || isSavingAiSettings}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="aiTranscriptionApiKey">{t('settings.aiTranscriptionApiKey')}</label>
+                            <input
+                                id="aiTranscriptionApiKey"
+                                className="input"
+                                type="password"
+                                value={aiSettings.transcriptionApiKey}
+                                onChange={(event) => updateAiSettingsInput({ transcriptionApiKey: event.target.value })}
+                                placeholder={t('settings.aiApiKeyPlaceholder')}
+                                disabled={isLoadingAiSettings || isSavingAiSettings}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="aiLlmBaseUrl">{t('settings.aiLlmBaseUrl')}</label>
+                            <input
+                                id="aiLlmBaseUrl"
+                                className="input"
+                                type="url"
+                                value={aiSettings.llmBaseUrl}
+                                onChange={(event) => updateAiSettingsInput({ llmBaseUrl: event.target.value })}
+                                placeholder="https://api.example.com/v1"
+                                disabled={isLoadingAiSettings || isSavingAiSettings}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="aiLlmApiKey">{t('settings.aiLlmApiKey')}</label>
+                            <input
+                                id="aiLlmApiKey"
+                                className="input"
+                                type="password"
+                                value={aiSettings.llmApiKey}
+                                onChange={(event) => updateAiSettingsInput({ llmApiKey: event.target.value })}
+                                placeholder={t('settings.aiApiKeyPlaceholder')}
+                                disabled={isLoadingAiSettings || isSavingAiSettings}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="aiLlmModel">{t('settings.aiLlmModel')}</label>
+                            <input
+                                id="aiLlmModel"
+                                className="input"
+                                type="text"
+                                value={aiSettings.llmModel}
+                                onChange={(event) => updateAiSettingsInput({ llmModel: event.target.value })}
+                                placeholder="gpt-4.1-mini"
+                                disabled={isLoadingAiSettings || isSavingAiSettings}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="settings-ai-podcasts">
+                        <div className="settings-ai-podcasts-header">
+                            <div>
+                                <h4>{t('settings.aiPodcasts')}</h4>
+                                <p className="settings-section-copy">{t('settings.aiPodcastsCopy')}</p>
+                            </div>
+                            <div className="settings-ai-add-row">
+                                <select
+                                    className="input"
+                                    value={selectedPodcastToAdd}
+                                    onChange={(event) => setSelectedPodcastToAdd(event.target.value)}
+                                    disabled={isLoadingAiSettings || isSavingAiSettings || availableAiPodcasts.length === 0}
+                                >
+                                    <option value="">{t('settings.aiChoosePodcast')}</option>
+                                    {availableAiPodcasts.map((podcast) => (
+                                        <option key={podcast.id} value={podcast.id}>{podcast.title}</option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary btn-icon"
+                                    onClick={handleAddAiPodcast}
+                                    disabled={!selectedPodcastToAdd || isLoadingAiSettings || isSavingAiSettings}
+                                    aria-label={t('settings.aiAddPodcast')}
+                                >
+                                    <Plus size={18} />
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="settings-ai-table" role="table" aria-label={t('settings.aiPodcasts')}>
+                            {selectedAiPodcasts.length === 0 ? (
+                                <p className="settings-device-hint">{t('settings.aiNoPodcasts')}</p>
+                            ) : selectedAiPodcasts.map((podcast) => (
+                                <div className="settings-ai-table-row" key={podcast.id} role="row">
+                                    <span>{podcast.title}</span>
+                                    <button
+                                        type="button"
+                                        className="btn btn-ghost btn-icon"
+                                        onClick={() => handleRemoveAiPodcast(podcast.id)}
+                                        aria-label={t('settings.aiRemovePodcast')}
+                                    >
+                                        <Trash2 size={18} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="settings-actions">
+                        <button
+                            type="submit"
+                            className="btn btn-primary"
+                            disabled={isLoadingAiSettings || isSavingAiSettings || !aiSettingsHasChanged}
+                        >
+                            {isSavingAiSettings ? t('common.saving') : t('common.save')}
+                        </button>
+                    </div>
+                </form>
+
+                {aiSettingsError && <p className="error-message">{aiSettingsError}</p>}
+                {aiSettingsSuccess && <p className="success-message">{aiSettingsSuccess}</p>}
+            </section>
+
+            <div className="section-reveal section-delay-4">
                 <ThemeSwitcher />
             </div>
 
-            <div className="section-reveal section-delay-4">
+            <div className="section-reveal section-delay-5">
                 <ListeningHeatmap />
             </div>
         </div>
