@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import fs from 'fs/promises';
 import path from 'path';
 import { createHash } from 'crypto';
+import { readResponseWithLimit, safeRemoteFetch } from './safeRemoteFetch';
 
 export type AiAdSkippingSettings = {
     transcriptionBaseUrl: string;
@@ -238,20 +239,14 @@ async function detectAds(
 }
 
 async function downloadAudio(audioUrl: string): Promise<{ audioBuffer: ArrayBuffer; contentType: string }> {
-    const audioResponse = await fetch(audioUrl);
+    const audioResponse = await safeRemoteFetch(audioUrl, {
+        headers: { 'User-Agent': 'Pods AI ad skipping/1.0' },
+    });
     if (!audioResponse.ok) {
         throw new Error(`Failed to download episode audio (${audioResponse.status})`);
     }
 
-    const contentLength = Number(audioResponse.headers.get('content-length'));
-    if (Number.isFinite(contentLength) && contentLength > MAX_AUDIO_BYTES) {
-        throw new Error(`Episode audio is too large (${contentLength} bytes)`);
-    }
-
-    const audioBuffer = await audioResponse.arrayBuffer();
-    if (audioBuffer.byteLength > MAX_AUDIO_BYTES) {
-        throw new Error(`Episode audio is too large (${audioBuffer.byteLength} bytes)`);
-    }
+    const audioBuffer = await readResponseWithLimit(audioResponse, MAX_AUDIO_BYTES);
 
     return {
         audioBuffer,

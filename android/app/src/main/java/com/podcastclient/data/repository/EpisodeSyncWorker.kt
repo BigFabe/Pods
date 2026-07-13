@@ -8,6 +8,7 @@ import com.podcastclient.domain.repository.PodcastRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import com.podcastclient.util.AppLogger
+import kotlinx.coroutines.CancellationException
 
 @HiltWorker
 class EpisodeSyncWorker @AssistedInject constructor(
@@ -21,6 +22,7 @@ class EpisodeSyncWorker @AssistedInject constructor(
     companion object {
         const val TAG = "EpisodeSyncWorker"
         const val WORK_NAME = "episodeSync"
+        private const val MAX_ATTEMPTS = 5
     }
 
     override suspend fun doWork(): Result {
@@ -36,9 +38,11 @@ class EpisodeSyncWorker @AssistedInject constructor(
 
             logger.i(TAG, "Episode sync completed successfully")
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logger.e(TAG, "Episode sync failed", e)
-            Result.retry()
+            if (runAttemptCount + 1 >= MAX_ATTEMPTS) Result.failure() else Result.retry()
         }
     }
 }
