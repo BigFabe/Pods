@@ -125,3 +125,4 @@ MIT
 - ❤️ und modernem TypeScript
 - 🎨 Inspiriert von zeitgemäßen Podcast-Apps
 - 🚀 Optimiert für Performance und User Experience
+# Pods
