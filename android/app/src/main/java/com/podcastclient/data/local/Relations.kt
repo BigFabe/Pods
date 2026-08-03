@@ -7,7 +7,7 @@ import com.podcastclient.data.local.entity.EpisodeEntity
 /** Episode row joined with its progress + listen-later-presence flag (no podcast columns). */
 data class EpisodeWithProgress(
     @Embedded val episode: EpisodeEntity,
-    @ColumnInfo(name = "current_time") val currentTime: Double?,
+    @ColumnInfo(name = "progress_current_time") val currentTime: Double?,
     @ColumnInfo(name = "progress_duration") val progressDuration: Double?,
     @ColumnInfo(name = "completed") val completed: Boolean?,
     @ColumnInfo(name = "in_listen_later") val inListenLater: Boolean?
@@ -16,7 +16,7 @@ data class EpisodeWithProgress(
 /** Same as [EpisodeWithProgress] plus the parent podcast's title/image (for cross-podcast lists). */
 data class EpisodeWithProgressAndPodcast(
     @Embedded val episode: EpisodeEntity,
-    @ColumnInfo(name = "current_time") val currentTime: Double?,
+    @ColumnInfo(name = "progress_current_time") val currentTime: Double?,
     @ColumnInfo(name = "progress_duration") val progressDuration: Double?,
     @ColumnInfo(name = "completed") val completed: Boolean?,
     @ColumnInfo(name = "in_listen_later") val inListenLater: Boolean?,

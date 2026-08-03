@@ -25,7 +25,7 @@ interface EpisodeDao {
 
     @Query(
         """
-        SELECT e.*, p.current_time AS current_time, p.duration AS progress_duration, p.completed AS completed,
+        SELECT e.*, p.current_time AS progress_current_time, p.duration AS progress_duration, p.completed AS completed,
                EXISTS(SELECT 1 FROM listen_later ll WHERE ll.episode_id = e.id) AS in_listen_later
         FROM episodes e
         LEFT JOIN progress p ON p.episode_id = e.id
@@ -37,7 +37,7 @@ interface EpisodeDao {
 
     @Query(
         """
-        SELECT e.*, p.current_time AS current_time, p.duration AS progress_duration, p.completed AS completed,
+        SELECT e.*, p.current_time AS progress_current_time, p.duration AS progress_duration, p.completed AS completed,
                EXISTS(SELECT 1 FROM listen_later ll WHERE ll.episode_id = e.id) AS in_listen_later,
                pod.title AS podcast_title, pod.image_url AS podcast_image
         FROM episodes e
@@ -52,7 +52,7 @@ interface EpisodeDao {
 
     @Query(
         """
-        SELECT e.*, p.current_time AS current_time, p.duration AS progress_duration, p.completed AS completed,
+        SELECT e.*, p.current_time AS progress_current_time, p.duration AS progress_duration, p.completed AS completed,
                EXISTS(SELECT 1 FROM listen_later ll WHERE ll.episode_id = e.id) AS in_listen_later,
                pod.title AS podcast_title, pod.image_url AS podcast_image
         FROM episodes e
@@ -68,7 +68,7 @@ interface EpisodeDao {
 
     @Query(
         """
-        SELECT e.*, p.current_time AS current_time, p.duration AS progress_duration, p.completed AS completed,
+        SELECT e.*, p.current_time AS progress_current_time, p.duration AS progress_duration, p.completed AS completed,
                EXISTS(SELECT 1 FROM listen_later ll WHERE ll.episode_id = e.id) AS in_listen_later,
                pod.title AS podcast_title, pod.image_url AS podcast_image
         FROM episodes e
@@ -83,7 +83,7 @@ interface EpisodeDao {
 
     @Query(
         """
-        SELECT e.*, p.current_time AS current_time, p.duration AS progress_duration, p.completed AS completed,
+        SELECT e.*, p.current_time AS progress_current_time, p.duration AS progress_duration, p.completed AS completed,
                1 AS in_listen_later,
                pod.title AS podcast_title, pod.image_url AS podcast_image
         FROM episodes e
@@ -99,7 +99,7 @@ interface EpisodeDao {
 
     @Query(
         """
-        SELECT e.*, p.current_time AS current_time, p.duration AS progress_duration, p.completed AS completed,
+        SELECT e.*, p.current_time AS progress_current_time, p.duration AS progress_duration, p.completed AS completed,
                EXISTS(SELECT 1 FROM listen_later ll WHERE ll.episode_id = e.id) AS in_listen_later,
                pod.title AS podcast_title, pod.image_url AS podcast_image
         FROM episodes e
