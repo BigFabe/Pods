@@ -4,6 +4,7 @@ import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFact
 import com.podcastclient.data.remote.DynamicBaseUrlInterceptor
 import com.podcastclient.data.remote.api.PodcastApiService
 import com.podcastclient.data.remote.api.ProgressApiService
+import com.podcastclient.data.remote.api.SettingsApiService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -68,5 +69,11 @@ object NetworkModule {
     @Singleton
     fun provideProgressApiService(retrofit: Retrofit): ProgressApiService {
         return retrofit.create(ProgressApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideSettingsApiService(retrofit: Retrofit): SettingsApiService {
+        return retrofit.create(SettingsApiService::class.java)
     }
 }
