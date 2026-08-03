@@ -1,6 +1,8 @@
 package com.podcastclient.data.repository
 
 import com.podcastclient.data.local.dao.ProgressDao
+import com.podcastclient.data.local.toDomain
+import com.podcastclient.data.local.toEntity
 import com.podcastclient.data.local.entity.ProgressEntity
 import com.podcastclient.data.remote.api.ProgressApiService
 import com.podcastclient.data.remote.dto.SaveProgressRequest

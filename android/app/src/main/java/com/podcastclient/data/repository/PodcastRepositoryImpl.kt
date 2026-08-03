@@ -1,7 +1,7 @@
 package com.podcastclient.data.repository
 
-import com.podcastclient.data.local.Mappers.toDomain
-import com.podcastclient.data.local.Mappers.toEntity
+import com.podcastclient.data.local.toDomain
+import com.podcastclient.data.local.toEntity
 import com.podcastclient.data.local.dao.EpisodeDao
 import com.podcastclient.data.local.dao.ListenLaterDao
 import com.podcastclient.data.local.dao.PodcastDao

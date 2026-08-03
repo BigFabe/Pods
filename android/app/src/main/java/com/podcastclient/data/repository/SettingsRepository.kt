@@ -155,14 +155,14 @@ class SettingsRepository @Inject constructor(
         dataStore.edit {
             it[KEY_LAST_PLAYED_EPISODE_ID] = episodeId
             it[KEY_LAST_PLAYED_POSITION] = positionMs
-            it[KEY_LAST_PLAYED_AUDIO_URL] = audioUrl
-            it[KEY_LAST_PLAYED_TITLE] = title
-            it[KEY_LAST_PLAYED_PODCAST_TITLE] = podcastTitle
-            it[KEY_LAST_PLAYED_ARTWORK_URL] = artworkUrl
+            if (audioUrl == null) it.remove(KEY_LAST_PLAYED_AUDIO_URL) else it[KEY_LAST_PLAYED_AUDIO_URL] = audioUrl
+            if (title == null) it.remove(KEY_LAST_PLAYED_TITLE) else it[KEY_LAST_PLAYED_TITLE] = title
+            if (podcastTitle == null) it.remove(KEY_LAST_PLAYED_PODCAST_TITLE) else it[KEY_LAST_PLAYED_PODCAST_TITLE] = podcastTitle
+            if (artworkUrl == null) it.remove(KEY_LAST_PLAYED_ARTWORK_URL) else it[KEY_LAST_PLAYED_ARTWORK_URL] = artworkUrl
         }
     }
 
-    suspend fun getLastPlayedEpisodeSync(): LastPlayedSnapshot? {
+    suspend fun getLastPlayedSnapshotSync(): LastPlayedSnapshot? {
         val prefs = dataStore.data.first()
         val episodeId = prefs[KEY_LAST_PLAYED_EPISODE_ID] ?: return null
         return LastPlayedSnapshot(
