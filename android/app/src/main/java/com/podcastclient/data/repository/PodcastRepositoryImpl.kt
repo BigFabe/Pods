@@ -20,6 +20,8 @@ import com.podcastclient.domain.repository.PodcastRepository
 import com.podcastclient.util.AppLogger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,9 +38,12 @@ class PodcastRepositoryImpl @Inject constructor(
     private val logger: AppLogger
 ) : PodcastRepository {
 
+    private val syncMutex = Mutex()
+
     private companion object {
         const val TAG = "PodcastRepository"
         const val INITIAL_SYNC_CURSOR = "1970-01-01T00:00:00.000Z"
+        const val CURRENT_EPISODE_CACHE_VERSION = 1
     }
 
     override fun getPodcasts(): Flow<List<Podcast>> =
@@ -152,34 +157,31 @@ class PodcastRepositoryImpl @Inject constructor(
     override fun isInListenLater(episodeId: Int): Flow<Boolean> =
         listenLaterDao.observeStatus(episodeId)
 
-    override suspend fun syncFromServer(forceFullSync: Boolean) {
-        if (forceFullSync) {
-            applyFullSync()
-        } else {
-            applyDeltaSync()
+    override suspend fun syncFromServer(forceFullSync: Boolean) = syncMutex.withLock {
+        val needsEpisodeCacheRepair =
+            settingsRepository.getEpisodeCacheVersion() < CURRENT_EPISODE_CACHE_VERSION
+        val rebuildEpisodeCache = forceFullSync || needsEpisodeCacheRepair
+
+        if (rebuildEpisodeCache) {
+            logger.i(
+                TAG,
+                "Starting paginated episode-cache rebuild " +
+                    "(forced=$forceFullSync, repair=$needsEpisodeCacheRepair)"
+            )
         }
+
+        applyDeltaSync(
+            since = if (rebuildEpisodeCache) INITIAL_SYNC_CURSOR else settingsRepository.getSyncCursor()
+        )
         syncManager.markSynced()
     }
 
-    private suspend fun applyFullSync() {
-        val snapshot = api.fullSync()
-        podcastDao.clearAll()
-        episodeDao.clearAll()
-        progressDao.clearAll()
-        listenLaterDao.clearAll()
-
-        podcastDao.upsertAll(snapshot.podcasts.map { it.toEntity() })
-        episodeDao.upsertAll(snapshot.episodes.map { it.toEntity() })
-        progressDao.upsertAll(snapshot.progress.map { it.toEntity(dirty = false) })
-        listenLaterDao.upsertAll(snapshot.listenLater.map { it.toEntity() })
-        settingsRepository.setSyncCursor(snapshot.serverTimestamp)
-    }
-
-    private suspend fun applyDeltaSync() {
-        val since = settingsRepository.getSyncCursor()
+    private suspend fun applyDeltaSync(since: String) {
         var offset = 0
         var until: String? = null
         var lastTimestamp = since
+        var syncedEpisodeRows = 0
+        var expectedEpisodeRows = 0
 
         // Podcast rows from older server versions may not have a usable last_updated value
         // and are therefore invisible to a timestamp delta. Fetch the small podcast list
@@ -191,6 +193,10 @@ class PodcastRepositoryImpl @Inject constructor(
         while (true) {
             val page = api.deltaSync(since = since, until = until, episodeLimit = 500, episodeOffset = offset)
             lastTimestamp = page.serverTimestamp
+            syncedEpisodeRows += page.episodes.modified.size
+            if (offset == 0) {
+                expectedEpisodeRows = page.episodes.totalModified
+            }
 
             // Podcasts/progress/listen-later deltas only arrive on the first page.
             if (offset == 0) {
@@ -214,6 +220,17 @@ class PodcastRepositoryImpl @Inject constructor(
         }
 
         settingsRepository.setSyncCursor(lastTimestamp)
+        // Set this only after every page succeeded. Interrupted repairs therefore retry
+        // from the epoch instead of accepting a partially rebuilt episode cache.
+        settingsRepository.setEpisodeCacheVersion(CURRENT_EPISODE_CACHE_VERSION)
+
+        if (since == INITIAL_SYNC_CURSOR) {
+            logger.i(
+                TAG,
+                "Episode-cache rebuild complete: received=$syncedEpisodeRows, " +
+                    "expected=$expectedEpisodeRows, local=${episodeDao.count()}"
+            )
+        }
     }
 
     private fun nowIso(): String =

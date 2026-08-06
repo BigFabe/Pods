@@ -45,7 +45,8 @@ class ListenLaterViewModel @Inject constructor(
 
     private fun loadEpisodes() {
         viewModelScope.launch {
-            podcastRepository.getListenLater(50)
+            // This is the dedicated screen; unlike the home preview it must not truncate.
+            podcastRepository.getListenLater(Int.MAX_VALUE)
                 .catch { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
                 .collect { episodes ->
                     _uiState.update { it.copy(episodes = episodes, isLoading = false) }

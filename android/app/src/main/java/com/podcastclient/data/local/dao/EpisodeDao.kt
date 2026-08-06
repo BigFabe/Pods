@@ -23,6 +23,9 @@ interface EpisodeDao {
     @Query("DELETE FROM episodes")
     suspend fun clearAll()
 
+    @Query("SELECT COUNT(*) FROM episodes")
+    suspend fun count(): Int
+
     @Query(
         """
         SELECT e.*, p.current_time AS progress_current_time, p.duration AS progress_duration, p.completed AS completed,

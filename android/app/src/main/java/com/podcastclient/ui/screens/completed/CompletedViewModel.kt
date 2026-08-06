@@ -30,7 +30,8 @@ class CompletedViewModel @Inject constructor(
 
     private fun loadEpisodes() {
         viewModelScope.launch {
-            podcastRepository.getCompleted(50)
+            // This is the dedicated screen; unlike previews it must not truncate.
+            podcastRepository.getCompleted(Int.MAX_VALUE)
                 .catch { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
                 .collect { episodes ->
                     _uiState.update { it.copy(episodes = episodes, isLoading = false) }

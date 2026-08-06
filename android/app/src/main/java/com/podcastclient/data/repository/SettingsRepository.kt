@@ -40,6 +40,7 @@ class SettingsRepository @Inject constructor(
         private val KEY_COMPLETION_THRESHOLD = intPreferencesKey("completion_threshold_percent")
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
         private val KEY_SYNC_CURSOR = stringPreferencesKey("sync_cursor")
+        private val KEY_EPISODE_CACHE_VERSION = intPreferencesKey("episode_cache_version")
         private val KEY_LAST_PLAYED_EPISODE_ID = intPreferencesKey("last_played_episode_id")
         private val KEY_LAST_PLAYED_POSITION = longPreferencesKey("last_played_position_ms")
         private val KEY_LAST_PLAYED_AUDIO_URL = stringPreferencesKey("last_played_audio_url")
@@ -188,5 +189,12 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setSyncCursor(cursor: String) {
         dataStore.edit { it[KEY_SYNC_CURSOR] = cursor }
+    }
+
+    suspend fun getEpisodeCacheVersion(): Int =
+        dataStore.data.first()[KEY_EPISODE_CACHE_VERSION] ?: 0
+
+    suspend fun setEpisodeCacheVersion(version: Int) {
+        dataStore.edit { it[KEY_EPISODE_CACHE_VERSION] = version }
     }
 }

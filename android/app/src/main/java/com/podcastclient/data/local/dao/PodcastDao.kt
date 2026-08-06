@@ -2,15 +2,18 @@ package com.podcastclient.data.local.dao
 
 import androidx.room.Dao
 import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import com.podcastclient.data.local.entity.PodcastEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PodcastDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    /**
+     * Do not use INSERT OR REPLACE here. Podcasts are parents of episodes with
+     * ON DELETE CASCADE, and SQLite implements REPLACE by deleting the old row.
+     */
+    @Upsert
     suspend fun upsertAll(podcasts: List<PodcastEntity>)
 
     @Query("SELECT * FROM podcasts ORDER BY last_updated DESC")
