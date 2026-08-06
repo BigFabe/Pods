@@ -62,10 +62,9 @@ class SetupViewModel @Inject constructor(
                     )
                 }
                 runCatching { languageSettingsRepository.refreshAppLanguage() }
-                // A fresh install has no trustworthy local baseline. Fetch a complete
-                // snapshot so legacy rows with missing/old change timestamps cannot be
-                // skipped by the delta endpoint.
-                podcastRepository.syncFromServer(forceFullSync = true)
+                // The repository recognizes the initial cursor and performs a paginated
+                // bootstrap instead of loading the entire server snapshot into memory.
+                podcastRepository.syncFromServer(forceFullSync = false)
                 settingsRepository.setSetupCompleted(true)
                 onComplete()
             } catch (e: Exception) {

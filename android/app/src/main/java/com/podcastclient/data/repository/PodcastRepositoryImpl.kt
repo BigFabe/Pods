@@ -38,6 +38,7 @@ class PodcastRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "PodcastRepository"
+        const val INITIAL_SYNC_CURSOR = "1970-01-01T00:00:00.000Z"
     }
 
     override fun getPodcasts(): Flow<List<Podcast>> =
@@ -179,6 +180,13 @@ class PodcastRepositoryImpl @Inject constructor(
         var offset = 0
         var until: String? = null
         var lastTimestamp = since
+
+        // Podcast rows from older server versions may not have a usable last_updated value
+        // and are therefore invisible to a timestamp delta. Fetch the small podcast list
+        // explicitly on a fresh install; episodes remain paginated below.
+        if (since == INITIAL_SYNC_CURSOR) {
+            podcastDao.upsertAll(api.listPodcasts().map { it.toEntity() })
+        }
 
         while (true) {
             val page = api.deltaSync(since = since, until = until, episodeLimit = 500, episodeOffset = offset)
