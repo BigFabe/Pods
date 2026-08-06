@@ -62,8 +62,10 @@ class SetupViewModel @Inject constructor(
                     )
                 }
                 runCatching { languageSettingsRepository.refreshAppLanguage() }
-                // Try to sync from server to verify connection
-                podcastRepository.syncFromServer()
+                // A fresh install has no trustworthy local baseline. Fetch a complete
+                // snapshot so legacy rows with missing/old change timestamps cannot be
+                // skipped by the delta endpoint.
+                podcastRepository.syncFromServer(forceFullSync = true)
                 settingsRepository.setSetupCompleted(true)
                 onComplete()
             } catch (e: Exception) {
