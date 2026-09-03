@@ -4,4 +4,5 @@ export interface PodcastSummary {
     description: string;
     image_url: string;
     author: string;
+    auto_add_listen_later?: boolean | number;
 }

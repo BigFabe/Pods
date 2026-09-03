@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Bookmark } from 'lucide-react';
 import { podcastsApi } from '../services/api';
 import { useI18n } from '../contexts/I18nContext';
 import { usePodcastLibrary } from '../contexts/PodcastLibraryContext';
@@ -25,6 +25,7 @@ export default function PodcastPage() {
     const [podcast, setPodcast] = useState<PodcastSummary | null>(null);
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
+    const [isSavingAutoAdd, setIsSavingAutoAdd] = useState(false);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const { t } = useI18n();
     const { refreshPodcasts } = usePodcastLibrary();
@@ -86,6 +87,21 @@ export default function PodcastPage() {
             navigate(backTo);
         } catch (error) {
             console.error('Failed to unsubscribe:', error);
+        }
+    };
+
+    const handleToggleAutoAddListenLater = async () => {
+        if (!podcast || isSavingAutoAdd) return;
+        const nextValue = !Boolean(podcast.auto_add_listen_later);
+        setPodcast(prev => prev ? { ...prev, auto_add_listen_later: nextValue } : null);
+        setIsSavingAutoAdd(true);
+        try {
+            await podcastsApi.update(podcast.id, { auto_add_listen_later: nextValue });
+        } catch (error) {
+            console.error('Failed to update podcast auto add to listen later setting:', error);
+            setPodcast(prev => prev ? { ...prev, auto_add_listen_later: !nextValue } : null);
+        } finally {
+            setIsSavingAutoAdd(false);
         }
     };
 
@@ -173,6 +189,26 @@ export default function PodcastPage() {
                             ) : (
                                 <p>{t('common.noDescription')}</p>
                             )}
+                        </div>
+
+                        <div className="podcast-header-actions">
+                            <label
+                                className={`podcast-setting-toggle ${Boolean(podcast.auto_add_listen_later) ? 'is-active' : ''}`}
+                                title={t('podcast.autoAddListenLaterDesc')}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(podcast.auto_add_listen_later)}
+                                    onChange={handleToggleAutoAddListenLater}
+                                    disabled={isSavingAutoAdd}
+                                    aria-label={t('podcast.autoAddListenLater')}
+                                />
+                                <span className="podcast-setting-toggle-slider" aria-hidden="true" />
+                                <span className="podcast-setting-toggle-label">
+                                    <Bookmark size={15} className="podcast-setting-toggle-icon" />
+                                    {t('podcast.autoAddListenLater')}
+                                </span>
+                            </label>
                         </div>
                     </div>
                 </section>

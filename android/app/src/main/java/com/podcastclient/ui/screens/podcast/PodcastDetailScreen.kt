@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -165,7 +166,9 @@ fun PodcastDetailScreen(
                     PodcastHeader(
                         imageUrl = uiState.podcast?.imageUrl,
                         author = uiState.podcast?.author,
-                        description = uiState.podcast?.description
+                        description = uiState.podcast?.description,
+                        autoAddListenLater = uiState.podcast?.autoAddListenLater ?: false,
+                        onAutoAddListenLaterChange = { viewModel.setAutoAddListenLater(it) }
                     )
                 }
 
@@ -235,7 +238,9 @@ fun PodcastDetailScreen(
 private fun PodcastHeader(
     imageUrl: String?,
     author: String?,
-    description: String?
+    description: String?,
+    autoAddListenLater: Boolean,
+    onAutoAddListenLaterChange: (Boolean) -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -279,6 +284,39 @@ private fun PodcastHeader(
                         )
                     }
                 }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.podcast_auto_add_listen_later),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = stringResource(R.string.podcast_auto_add_listen_later_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Switch(
+                    checked = autoAddListenLater,
+                    onCheckedChange = onAutoAddListenLaterChange
+                )
             }
         }
     }

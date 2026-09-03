@@ -102,6 +102,8 @@ export const translations: Record<Language, TranslationMap> = {
         'podcast.noEpisodesYet': 'Noch keine Episoden',
         'podcast.noEpisodesCopy': 'Die Episoden dieses Podcasts sind noch nicht verfügbar.',
         'podcast.open': '{title} öffnen',
+        'podcast.autoAddListenLater': 'Neue Folgen automatisch zu „Später hören“',
+        'podcast.autoAddListenLaterDesc': 'Neue Episoden dieses Podcasts automatisch in die Später-Hören-Liste aufnehmen',
 
         'preview.back': 'Zurück',
         'preview.subscribing': 'Wird hinzugefügt...',
@@ -332,6 +334,8 @@ export const translations: Record<Language, TranslationMap> = {
         'podcast.noEpisodesYet': 'No episodes yet',
         'podcast.noEpisodesCopy': 'Episodes for this podcast are not available yet.',
         'podcast.open': 'Open {title}',
+        'podcast.autoAddListenLater': 'Auto-add new episodes to Listen Later',
+        'podcast.autoAddListenLaterDesc': 'Automatically add newly released episodes to your Listen Later list',
 
         'preview.back': 'Back',
         'preview.subscribing': 'Adding...',

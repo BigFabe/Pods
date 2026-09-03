@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.podcastclient.data.local.dao.EpisodeDao
 import com.podcastclient.data.local.dao.ListenLaterDao
 import com.podcastclient.data.local.dao.PodcastDao
@@ -23,7 +25,7 @@ import com.podcastclient.data.local.entity.SyncOutboxEntity
         ListenLaterEntity::class,
         SyncOutboxEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class PodcastDatabase : RoomDatabase() {
@@ -34,6 +36,12 @@ abstract class PodcastDatabase : RoomDatabase() {
     abstract fun syncOutboxDao(): SyncOutboxDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE podcasts ADD COLUMN auto_add_listen_later INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: PodcastDatabase? = null
 
@@ -44,6 +52,7 @@ abstract class PodcastDatabase : RoomDatabase() {
                     PodcastDatabase::class.java,
                     "podcast_client.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

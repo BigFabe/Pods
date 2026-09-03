@@ -7,5 +7,6 @@ data class Podcast(
     val description: String?,
     val imageUrl: String?,
     val author: String?,
+    val autoAddListenLater: Boolean = false,
     val lastUpdated: String?
 )

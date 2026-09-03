@@ -13,9 +13,11 @@ import com.podcastclient.data.remote.dto.RefreshResponse
 import com.podcastclient.data.remote.dto.SearchResponse
 import com.podcastclient.data.remote.dto.SubscribeRequest
 import com.podcastclient.data.remote.dto.SubscribeResponse
+import com.podcastclient.data.remote.dto.UpdatePodcastRequest
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -32,6 +34,12 @@ interface PodcastApiService {
 
     @GET("api/podcasts/{id}")
     suspend fun getPodcast(@Path("id") id: Int): PodcastRowDto
+
+    @PATCH("api/podcasts/{id}")
+    suspend fun updatePodcast(
+        @Path("id") id: Int,
+        @Body body: UpdatePodcastRequest
+    ): PodcastRowDto
 
     @DELETE("api/podcasts/{id}")
     suspend fun unsubscribe(@Path("id") id: Int): MessageResponse

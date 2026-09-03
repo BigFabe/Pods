@@ -12,5 +12,6 @@ data class PodcastEntity(
     @ColumnInfo(name = "description") val description: String?,
     @ColumnInfo(name = "image_url") val imageUrl: String?,
     @ColumnInfo(name = "author") val author: String?,
+    @ColumnInfo(name = "auto_add_listen_later", defaultValue = "0") val autoAddListenLater: Boolean = false,
     @ColumnInfo(name = "last_updated") val lastUpdated: String?
 )

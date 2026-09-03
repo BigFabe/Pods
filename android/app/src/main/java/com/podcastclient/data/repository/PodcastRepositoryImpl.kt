@@ -9,6 +9,7 @@ import com.podcastclient.data.local.dao.ProgressDao
 import com.podcastclient.data.local.entity.ListenLaterEntity
 import com.podcastclient.data.remote.api.PodcastApiService
 import com.podcastclient.data.remote.dto.SubscribeRequest
+import com.podcastclient.data.remote.dto.UpdatePodcastRequest
 import com.podcastclient.domain.model.ChartOption
 import com.podcastclient.domain.model.Episode
 import com.podcastclient.domain.model.Podcast
@@ -50,6 +51,18 @@ class PodcastRepositoryImpl @Inject constructor(
         podcastDao.observeAll().map { list -> list.map { it.toDomain() } }
 
     override suspend fun getPodcast(id: Int): Podcast? = podcastDao.getById(id)?.toDomain()
+
+    override fun observePodcast(id: Int): Flow<Podcast?> =
+        podcastDao.observeById(id).map { it?.toDomain() }
+
+    override suspend fun updateAutoAddListenLater(id: Int, enabled: Boolean) {
+        podcastDao.updateAutoAddListenLater(id, enabled)
+        runCatching {
+            api.updatePodcast(id, UpdatePodcastRequest(autoAddListenLater = enabled))
+        }.onFailure {
+            logger.w(TAG, "Server update podcast auto_add_listen_later failed: ${it.message}")
+        }
+    }
 
     override suspend fun subscribe(feedUrl: String): Podcast {
         val response = api.subscribe(SubscribeRequest(feedUrl.trim()))

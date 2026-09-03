@@ -22,6 +22,12 @@ interface PodcastDao {
     @Query("SELECT * FROM podcasts WHERE id = :id")
     suspend fun getById(id: Int): PodcastEntity?
 
+    @Query("SELECT * FROM podcasts WHERE id = :id")
+    fun observeById(id: Int): Flow<PodcastEntity?>
+
+    @Query("UPDATE podcasts SET auto_add_listen_later = :enabled WHERE id = :id")
+    suspend fun updateAutoAddListenLater(id: Int, enabled: Boolean)
+
     @Query("SELECT * FROM podcasts WHERE feed_url = :feedUrl LIMIT 1")
     suspend fun getByFeedUrl(feedUrl: String): PodcastEntity?
 

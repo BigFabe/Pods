@@ -153,6 +153,9 @@ export const podcastsApi = {
     getById: (podcastId: number) =>
         api.get(`/podcasts/${podcastId}`),
 
+    update: (podcastId: number, data: { auto_add_listen_later?: boolean | number }) =>
+        api.patch(`/podcasts/${podcastId}`, data),
+
     subscribe: (feedUrl: string) =>
         api.post('/podcasts/subscribe', { feedUrl }),
 

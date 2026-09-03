@@ -126,6 +126,8 @@
     <string name="podcast_unsubscribe_confirm">Unsubscribe</string>
     <string name="podcast_refresh">Refresh</string>
     <string name="podcast_more">More options</string>
+    <string name="podcast_auto_add_listen_later">Auto-add to Listen Later</string>
+    <string name="podcast_auto_add_listen_later_subtitle">Automatically add newly released episodes to your Listen Later list</string>
     <string name="podcast_episodes_count">Episodes (%1$d)</string>
 
     <string name="add_podcast_title">Add podcast</string>

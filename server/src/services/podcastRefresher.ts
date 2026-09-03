@@ -1,4 +1,4 @@
-import { dbAll, dbRun, dbInsertEpisodesBatch } from '../db/database';
+import { dbAll, dbRun, dbGet, dbInsertEpisodesBatch } from '../db/database';
 import { parsePodcastFeed } from './feedParser';
 import {
     recordEpisodeDeletion,
@@ -7,6 +7,7 @@ import {
 } from './syncState';
 import { deleteEpisodesByIds, upsertEpisodesByPodcastId } from './episodeSearch';
 import { getMemoryUsageSnapshot, logError, logInfo } from './serverLogger';
+import { publishLiveSyncMutation } from './liveSyncEvents';
 
 const REFRESH_INTERVAL = 60 * 60 * 1000; // 1 hour in milliseconds
 
@@ -79,6 +80,8 @@ export async function refreshPodcastById(
         const episodeIdsToDelete = existingEpisodes
             .filter(episode => !currentGuids.has(episode.guid))
             .map(episode => episode.id);
+        const existingGuids = new Set(existingEpisodes.map(episode => episode.guid));
+        const newFeedEpisodes = feedData.episodes.filter(episode => !existingGuids.has(episode.guid));
 
         dbRun(
             'UPDATE podcasts SET title = ?, description = ?, image_url = ?, author = ?, last_updated = ? WHERE id = ?',
@@ -99,6 +102,47 @@ export async function refreshPodcastById(
         }
 
         const insertedCount = dbInsertEpisodesBatch(podcastId, feedData.episodes);
+
+        const podcastRow = dbGet(
+            'SELECT auto_add_listen_later FROM podcasts WHERE id = ?',
+            [podcastId]
+        ) as { auto_add_listen_later?: number } | undefined;
+        const autoAddListenLater = Boolean(podcastRow?.auto_add_listen_later);
+
+        if (autoAddListenLater && existingEpisodes.length > 0 && newFeedEpisodes.length > 0) {
+            const newGuids = newFeedEpisodes.map(ep => ep.guid);
+            for (let i = 0; i < newGuids.length; i += 200) {
+                const chunk = newGuids.slice(i, i + 200);
+                const placeholders = chunk.map(() => '?').join(',');
+                const newInsertedEpisodes = dbAll(
+                    `SELECT id FROM episodes WHERE podcast_id = ? AND guid IN (${placeholders})`,
+                    [podcastId, ...chunk]
+                ) as Array<{ id: number }>;
+
+                for (const ep of newInsertedEpisodes) {
+                    const addedAt = new Date().toISOString();
+                    dbRun('DELETE FROM deleted_listen_later WHERE episode_id = ?', [ep.id]);
+                    dbRun(
+                        `INSERT INTO listen_later (episode_id, added_at)
+                         VALUES (?, ?)
+                         ON CONFLICT(episode_id) DO UPDATE SET added_at = excluded.added_at`,
+                        [ep.id, addedAt]
+                    );
+                    publishLiveSyncMutation({
+                        entityType: 'listen_later',
+                        episodeId: ep.id,
+                        operation: 'add',
+                        serverUpdatedAt: addedAt,
+                    });
+                }
+            }
+
+            logInfo('auto_added_to_listen_later', {
+                podcastId,
+                title,
+                newEpisodesCount: newFeedEpisodes.length,
+            });
+        }
 
         await upsertEpisodesByPodcastId(podcastId).catch((error) => {
             logError('episode_search_upsert_failed_after_refresh', error, {

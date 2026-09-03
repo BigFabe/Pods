@@ -1144,6 +1144,35 @@ router.get('/:podcastId', (req: Request, res: Response) => {
     }
 });
 
+// Update podcast settings
+router.patch('/:podcastId', (req: Request, res: Response) => {
+    try {
+        const { podcastId } = req.params;
+        const numericPodcastId = Number(podcastId);
+        const { auto_add_listen_later } = req.body;
+
+        const podcast = dbGet('SELECT * FROM podcasts WHERE id = ?', [numericPodcastId]);
+        if (!podcast) {
+            return res.status(404).json({ error: 'Podcast not found' });
+        }
+
+        const updatedAt = new Date().toISOString();
+        if (auto_add_listen_later !== undefined) {
+            const val = (auto_add_listen_later === true || auto_add_listen_later === 1 || auto_add_listen_later === '1') ? 1 : 0;
+            dbRun(
+                'UPDATE podcasts SET auto_add_listen_later = ?, last_updated = ? WHERE id = ?',
+                [val, updatedAt, numericPodcastId]
+            );
+        }
+
+        const updated = dbGet('SELECT * FROM podcasts WHERE id = ?', [numericPodcastId]);
+        res.json(updated);
+    } catch (error) {
+        console.error('Error updating podcast:', error);
+        res.status(500).json({ error: 'Failed to update podcast' });
+    }
+});
+
 // Unsubscribe from podcast
 router.delete('/:podcastId', async (req: Request, res: Response) => {
     try {

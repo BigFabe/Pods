@@ -1,7 +1,43 @@
 package com.podcastclient.data.remote.dto
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+
+object BooleanOrIntSerializer : KSerializer<Boolean> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("BooleanOrInt", PrimitiveKind.BOOLEAN)
+
+    override fun serialize(encoder: Encoder, value: Boolean) {
+        encoder.encodeBoolean(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Boolean {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: return runCatching { decoder.decodeBoolean() }.getOrDefault(false)
+        return when (val element = jsonDecoder.decodeJsonElement()) {
+            is JsonPrimitive -> {
+                if (element.isString) {
+                    element.content.equals("true", ignoreCase = true) || element.content == "1"
+                } else {
+                    element.booleanOrNull
+                        ?: (element.intOrNull?.let { it != 0 })
+                        ?: false
+                }
+            }
+            else -> false
+        }
+    }
+}
 
 @Serializable
 data class MessageResponse(val message: String = "")
@@ -16,7 +52,14 @@ data class PodcastRowDto(
     val description: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
     val author: String? = null,
+    @Serializable(with = BooleanOrIntSerializer::class)
+    @SerialName("auto_add_listen_later") val autoAddListenLater: Boolean = false,
     @SerialName("last_updated") val lastUpdated: String? = null
+)
+
+@Serializable
+data class UpdatePodcastRequest(
+    @SerialName("auto_add_listen_later") val autoAddListenLater: Boolean? = null
 )
 
 @Serializable

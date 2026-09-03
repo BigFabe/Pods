@@ -41,6 +41,7 @@ export function initDatabase() {
       description TEXT,
       image_url TEXT,
       author TEXT,
+      auto_add_listen_later INTEGER DEFAULT 0,
       last_updated DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )
   `);
@@ -66,6 +67,10 @@ export function initDatabase() {
   `);
 
   // Add columns to existing episodes table if they don't exist (migrations)
+  try {
+    dbRun(`ALTER TABLE podcasts ADD COLUMN auto_add_listen_later INTEGER DEFAULT 0`);
+  } catch (e) { }
+
   try {
     dbRun(`ALTER TABLE episodes ADD COLUMN image_url TEXT`);
   } catch (e) { }

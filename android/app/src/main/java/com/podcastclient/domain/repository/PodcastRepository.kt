@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 interface PodcastRepository {
     fun getPodcasts(): Flow<List<Podcast>>
     suspend fun getPodcast(id: Int): Podcast?
+    fun observePodcast(id: Int): Flow<Podcast?>
+    suspend fun updateAutoAddListenLater(id: Int, enabled: Boolean)
     suspend fun subscribe(feedUrl: String): Podcast
     suspend fun search(query: String, limit: Int = 10): List<PodcastSearchResult>
     suspend fun getChartOptions(): PodcastChartOptions

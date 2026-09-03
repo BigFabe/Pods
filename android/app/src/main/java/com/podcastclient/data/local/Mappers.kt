@@ -37,6 +37,7 @@ fun PodcastEntity.toDomain(): Podcast = Podcast(
     description = description,
     imageUrl = imageUrl,
     author = author,
+    autoAddListenLater = autoAddListenLater,
     lastUpdated = lastUpdated
 )
 
@@ -85,6 +86,7 @@ fun PodcastRowDto.toEntity(): PodcastEntity = PodcastEntity(
     description = description,
     imageUrl = imageUrl,
     author = author,
+    autoAddListenLater = autoAddListenLater,
     lastUpdated = lastUpdated
 )
 

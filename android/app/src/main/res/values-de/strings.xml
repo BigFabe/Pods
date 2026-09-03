@@ -126,6 +126,8 @@
     <string name="podcast_unsubscribe_confirm">Abo beenden</string>
     <string name="podcast_refresh">Aktualisieren</string>
     <string name="podcast_more">Weitere Optionen</string>
+    <string name="podcast_auto_add_listen_later">Automatisch zu „Später hören“</string>
+    <string name="podcast_auto_add_listen_later_subtitle">Neue Episoden automatisch in die Später-Hören-Liste aufnehmen</string>
     <string name="podcast_episodes_count">Episoden (%1$d)</string>
 
     <string name="add_podcast_title">Podcast hinzufügen</string>

@@ -37,9 +37,18 @@ class PodcastDetailViewModel @Inject constructor(
 
     private fun loadPodcast() {
         viewModelScope.launch {
+            podcastRepository.observePodcast(podcastId)
+                .catch { e -> _uiState.update { it.copy(error = e.message) } }
+                .collect { podcast ->
+                    _uiState.update { it.copy(podcast = podcast) }
+                }
+        }
+    }
+
+    fun setAutoAddListenLater(enabled: Boolean) {
+        viewModelScope.launch {
             try {
-                val podcast = podcastRepository.getPodcast(podcastId)
-                _uiState.update { it.copy(podcast = podcast) }
+                podcastRepository.updateAutoAddListenLater(podcastId, enabled)
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = e.message) }
             }
