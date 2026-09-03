@@ -1,7 +1,13 @@
+import dns from 'dns';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
+
+// Force IPv4 first for all DNS lookups to avoid container network IPv6 blackholes
+if (typeof dns.setDefaultResultOrder === 'function') {
+    dns.setDefaultResultOrder('ipv4first');
+}
 import { initDatabase } from './db/database';
 import podcastRoutes from './routes/podcasts';
 import progressRoutes from './routes/progress';
