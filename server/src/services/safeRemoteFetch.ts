@@ -51,6 +51,7 @@ function isPublicIpAddress(address: string): boolean {
 
 const DNS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const dnsCache = new Map<string, { addresses: string[]; expiresAt: number }>();
+const inflightDns = new Map<string, Promise<string[]>>();
 const DEFAULT_TIMEOUT_MS = 25_000; // 25 seconds
 
 async function lookupCachedDns(hostname: string): Promise<string[]> {
@@ -59,21 +60,33 @@ async function lookupCachedDns(hostname: string): Promise<string[]> {
         return cached.addresses;
     }
 
-    try {
-        const addresses = await dns.resolve4(hostname);
-        dnsCache.set(hostname, { addresses, expiresAt: Date.now() + DNS_CACHE_TTL_MS });
-        return addresses;
-    } catch {
-        // Fallback to dns.lookup if resolve4 fails (e.g. IPv6-only or local DNS config)
+    const pending = inflightDns.get(hostname);
+    if (pending) {
+        return pending;
+    }
+
+    const queryPromise = (async () => {
         try {
-            const res = await dns.lookup(hostname, { all: true });
-            const addresses = res.map(r => r.address);
+            const addresses = await dns.resolve4(hostname);
             dnsCache.set(hostname, { addresses, expiresAt: Date.now() + DNS_CACHE_TTL_MS });
             return addresses;
         } catch {
-            return [];
+            // Fallback to dns.lookup if resolve4 fails (e.g. IPv6-only or local DNS config)
+            try {
+                const res = await dns.lookup(hostname, { all: true });
+                const addresses = res.map(r => r.address);
+                dnsCache.set(hostname, { addresses, expiresAt: Date.now() + DNS_CACHE_TTL_MS });
+                return addresses;
+            } catch {
+                return [];
+            }
+        } finally {
+            inflightDns.delete(hostname);
         }
-    }
+    })();
+
+    inflightDns.set(hostname, queryPromise);
+    return queryPromise;
 }
 
 async function assertPublicHttpUrl(url: URL): Promise<void> {

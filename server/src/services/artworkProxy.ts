@@ -173,7 +173,7 @@ class ConcurrencyQueue {
 }
 
 const renderQueue = new ConcurrencyQueue(3);
-const downloadQueue = new ConcurrencyQueue(6);
+const downloadQueue = new ConcurrencyQueue(4);
 
 async function renderArtwork(sourceBuffer: Buffer, size: number): Promise<Buffer> {
     return renderQueue.run(() =>
