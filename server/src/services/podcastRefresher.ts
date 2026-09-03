@@ -98,6 +98,7 @@ export async function refreshPodcastById(
             const placeholders = episodeIdsToDelete.map(() => '?').join(',');
             dbRun(`DELETE FROM progress WHERE episode_id IN (${placeholders})`, episodeIdsToDelete);
             dbRun(`DELETE FROM listen_later WHERE episode_id IN (${placeholders})`, episodeIdsToDelete);
+            dbRun(`DELETE FROM listening_activity_events WHERE episode_id IN (${placeholders})`, episodeIdsToDelete);
             dbRun(`DELETE FROM episodes WHERE id IN (${placeholders})`, episodeIdsToDelete);
         }
 
