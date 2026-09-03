@@ -77,7 +77,6 @@ function LibrarySidebar() {
                     sortedPodcasts.map((podcast) => {
                         const podcastPath = `/podcast/${podcast.id}`;
                         const artworkSrc = getOptimizedImageUrl(podcast.image_url, 96) || '/icon-192.png';
-                        const artworkPlaceholder = getOptimizedImageUrl(podcast.image_url, 48) || '/icon-192.png';
                         const artworkSrcSet = getOptimizedImageSrcSet(podcast.image_url, [48, 96]);
 
                         return (
@@ -92,7 +91,7 @@ function LibrarySidebar() {
                                 <div className="library-sidebar-artwork">
                                     <ProgressiveImage
                                         src={artworkSrc}
-                                        placeholderSrc={artworkPlaceholder}
+                                        fallbackSrc={podcast.image_url || '/icon-192.png'}
                                         srcSet={artworkSrcSet}
                                         sizes="44px"
                                         alt={podcast.title}

@@ -4,7 +4,7 @@ import { Play, Pause, Clock, Calendar, CheckCircle2 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
 import { formatDuration, formatRelativeDate, formatTimeLeft, getProgress } from '../../utils/formatting';
-import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
+import { getOptimizedImageUrl } from '../../utils/image';
 import ProgressiveImage from '../Common/ProgressiveImage';
 
 interface EpisodeRowProps {
@@ -32,8 +32,9 @@ const EpisodeRow = memo(function EpisodeRow({
     const progress = getProgress(episode.current_time, duration);
     const imageSource = episode.image_url || episode.podcast_image;
     const displayImage = getOptimizedImageUrl(imageSource, 160);
-    const displayImagePlaceholder = getOptimizedImageUrl(imageSource, 40);
-    const displayImageSrcSet = getOptimizedImageSrcSet(imageSource, [64, 128, 160]);
+    const displayImageFallback = episode.podcast_image && episode.image_url && episode.podcast_image !== episode.image_url
+        ? getOptimizedImageUrl(episode.podcast_image, 160)
+        : undefined;
 
     const handlePodcastClick = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -56,10 +57,9 @@ const EpisodeRow = memo(function EpisodeRow({
                 {displayImage ? (
                     <ProgressiveImage
                         src={displayImage}
-                        placeholderSrc={displayImagePlaceholder}
+                        fallbackSrc={displayImageFallback}
                         alt=""
                         className="episode-image"
-                        srcSet={displayImageSrcSet}
                         sizes="56px"
                         loading="lazy"
                         decoding="async"

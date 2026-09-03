@@ -306,12 +306,16 @@ export default function RecentEpisodesShowcase() {
                         const isCompleted = Boolean(episode.completed);
                         const displayProgress = isCompleted ? 100 : progress;
                         const coverSource = episode.image_url || episode.podcast_image;
+                        const coverFallback = episode.podcast_image && episode.image_url && episode.podcast_image !== episode.image_url
+                            ? getOptimizedImageUrl(episode.podcast_image, 640)
+                            : undefined;
                         const coverImage = getOptimizedImageUrl(coverSource, 640);
-                        const coverPlaceholder = getOptimizedImageUrl(coverSource, 64);
-                        const coverImageSrcSet = getOptimizedImageSrcSet(coverSource, [320, 480, 640, 768]);
+                        const coverImageSrcSet = getOptimizedImageSrcSet(coverSource, [320, 640]);
                         const avatarSource = episode.podcast_image || episode.image_url;
                         const avatarImage = getOptimizedImageUrl(avatarSource, 96);
-                        const avatarImageSrcSet = getOptimizedImageSrcSet(avatarSource, [48, 96]);
+                        const avatarFallback = episode.image_url && episode.podcast_image && episode.image_url !== episode.podcast_image
+                            ? getOptimizedImageUrl(episode.image_url, 96)
+                            : undefined;
                         const shouldPrioritizeImage = index < trackedEpisodeCount;
 
                         return (
@@ -329,14 +333,14 @@ export default function RecentEpisodesShowcase() {
                                         {coverImage ? (
                                             <ProgressiveImage
                                                 src={coverImage}
-                                                placeholderSrc={coverPlaceholder}
+                                                fallbackSrc={coverFallback}
                                                 alt=""
                                                 className="recent-showcase-image"
                                                 srcSet={coverImageSrcSet}
-                                                sizes="(max-width: 768px) calc(100vw - 2rem), (max-width: 1040px) calc(50vw - 2rem), (max-width: 1280px) calc(33vw - 2rem), 25vw"
-                                                loading={shouldPrioritizeImage ? 'eager' : 'lazy'}
+                                                sizes="(max-width: 768px) calc(100vw - 2rem), (max-width: 1040px) calc(50vw - 2rem), (max-width: 1280px) calc(33vw - 2rem), 320px"
+                                                loading={index < 8 ? 'eager' : 'lazy'}
                                                 decoding="async"
-                                                fetchPriority={index < 2 ? 'high' : shouldPrioritizeImage ? 'auto' : 'low'}
+                                                fetchPriority={index < 4 ? 'high' : shouldPrioritizeImage ? 'auto' : 'low'}
                                                 onStatusChange={(status) => handleImageStatusChange(getCoverImageKey(episode), status)}
                                                 width={640}
                                                 height={640}
@@ -382,11 +386,11 @@ export default function RecentEpisodesShowcase() {
                                             {avatarImage ? (
                                                 <ProgressiveImage
                                                     src={avatarImage}
+                                                    fallbackSrc={avatarFallback}
                                                     alt=""
                                                     className="recent-showcase-avatar-image"
-                                                    srcSet={avatarImageSrcSet}
                                                     sizes="44px"
-                                                    loading={shouldPrioritizeImage ? 'eager' : 'lazy'}
+                                                    loading={index < 8 ? 'eager' : 'lazy'}
                                                     decoding="async"
                                                     fetchPriority={shouldPrioritizeImage ? 'auto' : 'low'}
                                                     onStatusChange={(status) => handleImageStatusChange(getAvatarImageKey(episode), status)}

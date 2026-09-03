@@ -49,6 +49,24 @@ function isPublicIpAddress(address: string): boolean {
     return false;
 }
 
+const DNS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const dnsCache = new Map<string, { addresses: Array<{ address: string; family: number }>; expiresAt: number }>();
+const DEFAULT_TIMEOUT_MS = 12_000; // 12 seconds
+
+async function lookupCachedDns(hostname: string): Promise<Array<{ address: string; family: number }>> {
+    const cached = dnsCache.get(hostname);
+    if (cached && cached.expiresAt > Date.now()) {
+        return cached.addresses;
+    }
+
+    const resolvedAddresses = await dns.lookup(hostname, { all: true, verbatim: true });
+    dnsCache.set(hostname, {
+        addresses: resolvedAddresses,
+        expiresAt: Date.now() + DNS_CACHE_TTL_MS,
+    });
+    return resolvedAddresses;
+}
+
 async function assertPublicHttpUrl(url: URL): Promise<void> {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
         throw new Error('Unsupported remote URL protocol');
@@ -67,7 +85,7 @@ async function assertPublicHttpUrl(url: URL): Promise<void> {
         return;
     }
 
-    const resolvedAddresses = await dns.lookup(url.hostname, { all: true, verbatim: true });
+    const resolvedAddresses = await lookupCachedDns(url.hostname);
     if (resolvedAddresses.length === 0 || resolvedAddresses.some(({ address }) => !isPublicIpAddress(address))) {
         throw new Error('Remote host resolves to a private address');
     }
@@ -79,10 +97,11 @@ export async function safeRemoteFetch(
     maxRedirects = DEFAULT_MAX_REDIRECTS
 ): Promise<Response> {
     let currentUrl = new URL(sourceUrl);
+    const signal = init.signal || AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
 
     for (let redirectCount = 0; ; redirectCount += 1) {
         await assertPublicHttpUrl(currentUrl);
-        const response = await fetch(currentUrl, { ...init, redirect: 'manual' });
+        const response = await fetch(currentUrl, { ...init, signal, redirect: 'manual' });
         if (![301, 302, 303, 307, 308].includes(response.status)) {
             return response;
         }

@@ -5,31 +5,42 @@ import sharp from 'sharp';
 import { readResponseWithLimit, safeRemoteFetch } from './safeRemoteFetch';
 
 const CACHE_DIR = path.join(__dirname, '../../data/artwork-cache');
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const RAW_CACHE_DIR = path.join(CACHE_DIR, 'raw');
+const CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
+const NEGATIVE_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 const CACHE_EXT = '.webp';
 const DEFAULT_ARTWORK_SIZE = 320;
-const MIN_ARTWORK_SIZE = 32;
-const MAX_ARTWORK_SIZE = 1600;
-const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 const APPLE_IMAGE_SIZE_PATTERN = /\/\d{2,4}x\d{2,4}bb(?:-\d+)?(?=\.)/i;
 
-type ArtworkPayload = {
+const STANDARD_SIZES = [48, 96, 160, 320, 480, 640, 800, 1200];
+
+// Configure sharp
+sharp.concurrency(4);
+sharp.cache({ memory: 64, files: 50, items: 200 });
+
+export type ArtworkPayload = {
     buffer: Buffer;
     contentType: string;
     cacheHit: boolean;
+    cacheKey: string;
 };
 
-const inflightRequests = new Map<string, Promise<ArtworkPayload>>();
+const inflightResizedRequests = new Map<string, Promise<ArtworkPayload>>();
+const inflightSourceDownloads = new Map<string, Promise<Buffer>>();
+const failedSourceUrls = new Map<string, number>();
 
-function clampArtworkSize(size: number): number {
-    if (!Number.isFinite(size)) {
-        return DEFAULT_ARTWORK_SIZE;
+export function quantizeArtworkSize(size: number): number {
+    if (!Number.isFinite(size) || size <= 48) {
+        return 48;
     }
-
-    return Math.min(Math.max(Math.round(size), MIN_ARTWORK_SIZE), MAX_ARTWORK_SIZE);
+    for (const s of STANDARD_SIZES) {
+        if (size <= s) return s;
+    }
+    return 1200;
 }
 
-function normalizeSourceUrl(sourceUrl: string, size: number): string {
+export function normalizeSourceUrl(sourceUrl: string): string {
     const parsedUrl = new URL(sourceUrl);
     if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
         throw new Error('Unsupported artwork URL protocol');
@@ -39,14 +50,14 @@ function normalizeSourceUrl(sourceUrl: string, size: number): string {
 
     const hostname = parsedUrl.hostname.toLowerCase();
     if (hostname.includes('mzstatic.com')) {
-        parsedUrl.pathname = parsedUrl.pathname.replace(APPLE_IMAGE_SIZE_PATTERN, `/${size}x${size}bb`);
+        parsedUrl.pathname = parsedUrl.pathname.replace(APPLE_IMAGE_SIZE_PATTERN, '/1200x1200bb');
     }
 
     if (hostname.includes('imgix.net')) {
-        parsedUrl.searchParams.delete('max-w');
-        parsedUrl.searchParams.delete('max-h');
-        parsedUrl.searchParams.set('w', String(size));
-        parsedUrl.searchParams.set('h', String(size));
+        parsedUrl.searchParams.delete('w');
+        parsedUrl.searchParams.delete('h');
+        parsedUrl.searchParams.set('max-w', '1200');
+        parsedUrl.searchParams.set('max-h', '1200');
         parsedUrl.searchParams.set('fit', 'crop');
         parsedUrl.searchParams.set('auto', 'format,compress');
     }
@@ -54,7 +65,7 @@ function normalizeSourceUrl(sourceUrl: string, size: number): string {
     return parsedUrl.toString();
 }
 
-function buildCacheKey(sourceUrl: string, size: number): string {
+export function buildCacheKey(sourceUrl: string, size: number): string {
     return createHash('sha256').update(`${size}:${sourceUrl}`).digest('hex');
 }
 
@@ -77,6 +88,7 @@ async function readCachedArtwork(cacheKey: string): Promise<ArtworkPayload | nul
             buffer,
             contentType: 'image/webp',
             cacheHit: true,
+            cacheKey,
         };
     } catch {
         return null;
@@ -103,6 +115,49 @@ async function fetchSourceBuffer(sourceUrl: string): Promise<Buffer> {
     return sourceBuffer;
 }
 
+async function getSourceBuffer(normalizedSourceUrl: string): Promise<Buffer> {
+    const failedUntil = failedSourceUrls.get(normalizedSourceUrl);
+    if (failedUntil && failedUntil > Date.now()) {
+        throw new Error('Artwork source recently failed (cached error)');
+    }
+
+    const rawKey = createHash('sha256').update(normalizedSourceUrl).digest('hex');
+    const rawFilePath = path.join(RAW_CACHE_DIR, `${rawKey}.bin`);
+
+    // Check disk cache for raw source image
+    try {
+        const stats = await fs.stat(rawFilePath);
+        if (Date.now() - stats.mtimeMs < CACHE_TTL_MS && stats.size > 0) {
+            return await fs.readFile(rawFilePath);
+        }
+    } catch {
+        // Not on disk
+    }
+
+    // Check in-flight downloads for this source URL
+    const pending = inflightSourceDownloads.get(rawKey);
+    if (pending) {
+        return pending;
+    }
+
+    const downloadPromise = (async () => {
+        try {
+            await fs.mkdir(RAW_CACHE_DIR, { recursive: true });
+            const buffer = await fetchSourceBuffer(normalizedSourceUrl);
+            await fs.writeFile(rawFilePath, buffer).catch(() => undefined);
+            return buffer;
+        } catch (err) {
+            failedSourceUrls.set(normalizedSourceUrl, Date.now() + NEGATIVE_CACHE_TTL_MS);
+            throw err;
+        } finally {
+            inflightSourceDownloads.delete(rawKey);
+        }
+    })();
+
+    inflightSourceDownloads.set(rawKey, downloadPromise);
+    return downloadPromise;
+}
+
 async function renderArtwork(sourceBuffer: Buffer, size: number): Promise<Buffer> {
     return sharp(sourceBuffer, { animated: false, failOn: 'none' })
         .rotate()
@@ -116,39 +171,37 @@ async function renderArtwork(sourceBuffer: Buffer, size: number): Promise<Buffer
         .toBuffer();
 }
 
-async function createArtworkPayload(sourceUrl: string, size: number, cacheKey: string): Promise<ArtworkPayload> {
-    await fs.mkdir(CACHE_DIR, { recursive: true });
-
-    const sourceBuffer = await fetchSourceBuffer(sourceUrl);
-    const resizedBuffer = await renderArtwork(sourceBuffer, size);
-    await fs.writeFile(getCacheFilePath(cacheKey), resizedBuffer);
-
-    return {
-        buffer: resizedBuffer,
-        contentType: 'image/webp',
-        cacheHit: false,
-    };
-}
-
 export async function getArtwork(sourceUrl: string, preferredSize: number): Promise<ArtworkPayload> {
-    const size = clampArtworkSize(preferredSize);
-    const normalizedSourceUrl = normalizeSourceUrl(sourceUrl, size);
+    const size = quantizeArtworkSize(preferredSize || DEFAULT_ARTWORK_SIZE);
+    const normalizedSourceUrl = normalizeSourceUrl(sourceUrl);
     const cacheKey = buildCacheKey(normalizedSourceUrl, size);
+
     const cachedArtwork = await readCachedArtwork(cacheKey);
     if (cachedArtwork) {
         return cachedArtwork;
     }
 
-    const inflightRequest = inflightRequests.get(cacheKey);
-    if (inflightRequest) {
-        return inflightRequest;
+    const inflight = inflightResizedRequests.get(cacheKey);
+    if (inflight) {
+        return inflight;
     }
 
-    const request = createArtworkPayload(normalizedSourceUrl, size, cacheKey)
-        .finally(() => {
-            inflightRequests.delete(cacheKey);
-        });
+    const request = (async () => {
+        await fs.mkdir(CACHE_DIR, { recursive: true });
+        const sourceBuffer = await getSourceBuffer(normalizedSourceUrl);
+        const resizedBuffer = await renderArtwork(sourceBuffer, size);
+        await fs.writeFile(getCacheFilePath(cacheKey), resizedBuffer).catch(() => undefined);
 
-    inflightRequests.set(cacheKey, request);
+        return {
+            buffer: resizedBuffer,
+            contentType: 'image/webp',
+            cacheHit: false,
+            cacheKey,
+        };
+    })().finally(() => {
+        inflightResizedRequests.delete(cacheKey);
+    });
+
+    inflightResizedRequests.set(cacheKey, request);
     return request;
 }

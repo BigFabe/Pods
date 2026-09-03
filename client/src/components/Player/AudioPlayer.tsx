@@ -193,9 +193,7 @@ export default function AudioPlayer() {
     const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
     const sourceImage = currentEpisode.image_url || currentEpisode.podcast_image;
     const episodeImage = getOptimizedImageUrl(sourceImage, 160) || '/icon-192.png';
-    const episodeImagePlaceholder = getOptimizedImageUrl(sourceImage, 40) || '/icon-192.png';
     const episodeImageLarge = getOptimizedImageUrl(sourceImage, 400) || episodeImage;
-    const episodeImageLargePlaceholder = getOptimizedImageUrl(sourceImage, 64) || episodeImagePlaceholder;
     const episodeImageSrcSet = getOptimizedImageSrcSet(sourceImage, [56, 112, 160]);
     const episodeImageLargeSrcSet = getOptimizedImageSrcSet(sourceImage, [160, 320, 480, 640]);
     const listenLaterLabel = isInListenLater ? t('listenLater.remove') : t('listenLater.add');
@@ -211,7 +209,7 @@ export default function AudioPlayer() {
                     >
                         <ProgressiveImage
                             src={episodeImage}
-                            placeholderSrc={episodeImagePlaceholder}
+                            fallbackSrc={sourceImage || '/icon-192.png'}
                             alt={currentEpisode.title}
                             className="player-image"
                             srcSet={episodeImageSrcSet}
@@ -313,7 +311,7 @@ export default function AudioPlayer() {
                             <div className="exp-artwork">
                                 <ProgressiveImage
                                     src={episodeImageLarge}
-                                    placeholderSrc={episodeImageLargePlaceholder}
+                                    fallbackSrc={sourceImage || '/icon-192.png'}
                                     alt={currentEpisode.title}
                                     className="exp-artwork-img"
                                     srcSet={episodeImageLargeSrcSet}
@@ -437,7 +435,7 @@ export default function AudioPlayer() {
                         <div className="player-description-header">
                             <ProgressiveImage
                                 src={episodeImageLarge}
-                                placeholderSrc={episodeImageLargePlaceholder}
+                                fallbackSrc={sourceImage || '/icon-192.png'}
                                 alt={currentEpisode.title}
                                 className="player-description-image"
                                 srcSet={episodeImageLargeSrcSet}

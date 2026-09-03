@@ -4,16 +4,33 @@
     background-repeat: no-repeat;
     background-size: cover;
     display: block;
-    opacity: 0;
-    transition: opacity 180ms ease;
+    transition: opacity 200ms ease;
 }
 
 .progressive-image.is-loading {
-    opacity: 0;
+    opacity: 0.7;
 }
 
 .progressive-image.is-loaded {
     opacity: 1;
+}
+
+.progressive-image.is-failed {
+    opacity: 0.85;
+}
+
+.progressive-image-fallback {
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-muted);
+    border: 1px solid var(--surface-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.progressive-image-fallback-icon {
+    opacity: 0.45;
+    color: var(--color-text-muted);
 }
 
 html.browser-firefox .progressive-image {

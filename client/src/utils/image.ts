@@ -1,11 +1,14 @@
 const ARTWORK_PROXY_PATH = '/api/podcasts/artwork';
+const STANDARD_SIZES = [48, 96, 160, 320, 480, 640, 800, 1200];
 
 function clampImageSize(size: number): number {
-    if (!Number.isFinite(size)) {
-        return 300;
+    if (!Number.isFinite(size) || size <= 48) {
+        return 48;
     }
-
-    return Math.min(Math.max(Math.round(size), 32), 2000);
+    for (const s of STANDARD_SIZES) {
+        if (size <= s) return s;
+    }
+    return 1200;
 }
 
 function normalizeImageUrl(imageUrl: string | null | undefined): string | undefined {
@@ -76,4 +79,16 @@ export function getOptimizedImageSrcSet(
     return uniqueSizes
         .map((size) => `${buildArtworkProxyUrl(normalized, size)} ${size}w`)
         .join(', ');
+}
+
+export function getOriginalImageUrl(proxyOrOriginalUrl: string | null | undefined): string | undefined {
+    if (!proxyOrOriginalUrl) return undefined;
+    try {
+        if (proxyOrOriginalUrl.includes(ARTWORK_PROXY_PATH)) {
+            const parsed = new URL(proxyOrOriginalUrl, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+            const source = parsed.searchParams.get('url');
+            if (source) return source;
+        }
+    } catch {}
+    return proxyOrOriginalUrl;
 }

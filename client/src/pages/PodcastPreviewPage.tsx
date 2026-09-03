@@ -139,7 +139,7 @@ export default function PodcastPreviewPage() {
                 <section className="card podcast-header section-reveal">
                     <ProgressiveImage
                         src={getOptimizedImageUrl(podcast.image_url, 640) || '/icon-192.png'}
-                        placeholderSrc={getOptimizedImageUrl(podcast.image_url, 64) || '/icon-192.png'}
+                        fallbackSrc={podcast.image_url || '/icon-192.png'}
                         alt={podcast.title}
                         className="podcast-header-image"
                         srcSet={podcastImageSrcSet}

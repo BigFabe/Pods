@@ -200,9 +200,16 @@ router.get('/artwork', async (req: Request, res: Response) => {
 
     try {
         const artwork = await getArtwork(sourceUrl, preferredSize);
+        const etag = `"${artwork.cacheKey}"`;
+
+        if (req.headers['if-none-match'] === etag) {
+            res.status(304).end();
+            return;
+        }
 
         res.setHeader('Content-Type', artwork.contentType);
-        res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=2592000, immutable');
         res.setHeader('Content-Length', artwork.buffer.length.toString());
         res.setHeader('X-Pods-Artwork-Cache', artwork.cacheHit ? 'HIT' : 'MISS');
         res.end(artwork.buffer);
