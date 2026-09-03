@@ -51,7 +51,7 @@ function isPublicIpAddress(address: string): boolean {
 
 const DNS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const dnsCache = new Map<string, { addresses: string[]; expiresAt: number }>();
-const DEFAULT_TIMEOUT_MS = 8_000; // 8 seconds
+const DEFAULT_TIMEOUT_MS = 25_000; // 25 seconds
 
 async function lookupCachedDns(hostname: string): Promise<string[]> {
     const cached = dnsCache.get(hostname);

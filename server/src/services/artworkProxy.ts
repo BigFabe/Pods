@@ -137,7 +137,7 @@ async function getSourceBuffer(normalizedSourceUrl: string): Promise<Buffer> {
     const downloadPromise = (async () => {
         try {
             await fs.mkdir(RAW_CACHE_DIR, { recursive: true });
-            const buffer = await fetchSourceBuffer(normalizedSourceUrl);
+            const buffer = await downloadQueue.run(() => fetchSourceBuffer(normalizedSourceUrl));
             await fs.writeFile(rawFilePath, buffer).catch(() => undefined);
             return buffer;
         } finally {
@@ -173,6 +173,7 @@ class ConcurrencyQueue {
 }
 
 const renderQueue = new ConcurrencyQueue(3);
+const downloadQueue = new ConcurrencyQueue(6);
 
 async function renderArtwork(sourceBuffer: Buffer, size: number): Promise<Buffer> {
     return renderQueue.run(() =>
