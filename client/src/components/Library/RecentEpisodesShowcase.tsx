@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Clock } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
@@ -55,6 +55,7 @@ export default function RecentEpisodesShowcase() {
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const [trackedEpisodeCount, setTrackedEpisodeCount] = useState(0);
     const [imageStatuses, setImageStatuses] = useState<Record<string, 'loading' | 'loaded' | 'error'>>({});
+    const [imageLoaderVisible, setImageLoaderVisible] = useState(false);
     const { locale, t } = useI18n();
     const { currentEpisode } = usePlayerState();
     const { play } = usePlayerControls();
@@ -252,20 +253,8 @@ export default function RecentEpisodesShowcase() {
         });
     }, []);
 
-    if (loading) {
-        return (
-            <div className="loading-container section-reveal">
-                <div className="spinner"></div>
-            </div>
-        );
-    }
-
-    if (episodes.length === 0) {
-        return null;
-    }
-
-    const trackedEpisodes = episodes.slice(0, trackedEpisodeCount);
-    const trackedImageKeys = trackedEpisodes.flatMap((episode) => {
+    const trackedEpisodes = useMemo(() => episodes.slice(0, trackedEpisodeCount), [episodes, trackedEpisodeCount]);
+    const trackedImageKeys = useMemo(() => trackedEpisodes.flatMap((episode) => {
         const keys: string[] = [];
 
         if (episode.image_url || episode.podcast_image) {
@@ -277,13 +266,14 @@ export default function RecentEpisodesShowcase() {
         }
 
         return keys;
-    });
-    const pendingTrackedImageCount = trackedImageKeys.filter((key) => {
+    }), [trackedEpisodes]);
+
+    const pendingTrackedImageCount = useMemo(() => trackedImageKeys.filter((key) => {
         const status = imageStatuses[key];
         return status !== 'loaded' && status !== 'error';
-    }).length;
+    }).length, [trackedImageKeys, imageStatuses]);
+
     const showImageLoader = trackedImageKeys.length > 0 && pendingTrackedImageCount > 0;
-    const [imageLoaderVisible, setImageLoaderVisible] = useState(false);
 
     useEffect(() => {
         if (!showImageLoader) {
@@ -295,7 +285,6 @@ export default function RecentEpisodesShowcase() {
             setImageLoaderVisible(true);
         }, 800);
 
-        // Auto-dismiss after 4 seconds max so it never gets stuck
         const maxTimer = setTimeout(() => {
             setImageLoaderVisible(false);
         }, 4000);
@@ -305,6 +294,18 @@ export default function RecentEpisodesShowcase() {
             clearTimeout(maxTimer);
         };
     }, [showImageLoader]);
+
+    if (loading) {
+        return (
+            <div className="loading-container section-reveal">
+                <div className="spinner"></div>
+            </div>
+        );
+    }
+
+    if (episodes.length === 0) {
+        return null;
+    }
 
     return (
         <>
