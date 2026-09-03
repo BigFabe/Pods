@@ -50,21 +50,30 @@ function isPublicIpAddress(address: string): boolean {
 }
 
 const DNS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const dnsCache = new Map<string, { addresses: Array<{ address: string; family: number }>; expiresAt: number }>();
-const DEFAULT_TIMEOUT_MS = 12_000; // 12 seconds
+const dnsCache = new Map<string, { addresses: string[]; expiresAt: number }>();
+const DEFAULT_TIMEOUT_MS = 8_000; // 8 seconds
 
-async function lookupCachedDns(hostname: string): Promise<Array<{ address: string; family: number }>> {
+async function lookupCachedDns(hostname: string): Promise<string[]> {
     const cached = dnsCache.get(hostname);
     if (cached && cached.expiresAt > Date.now()) {
         return cached.addresses;
     }
 
-    const resolvedAddresses = await dns.lookup(hostname, { all: true, verbatim: true });
-    dnsCache.set(hostname, {
-        addresses: resolvedAddresses,
-        expiresAt: Date.now() + DNS_CACHE_TTL_MS,
-    });
-    return resolvedAddresses;
+    try {
+        const addresses = await dns.resolve4(hostname);
+        dnsCache.set(hostname, { addresses, expiresAt: Date.now() + DNS_CACHE_TTL_MS });
+        return addresses;
+    } catch {
+        // Fallback to dns.lookup if resolve4 fails (e.g. IPv6-only or local DNS config)
+        try {
+            const res = await dns.lookup(hostname, { all: true });
+            const addresses = res.map(r => r.address);
+            dnsCache.set(hostname, { addresses, expiresAt: Date.now() + DNS_CACHE_TTL_MS });
+            return addresses;
+        } catch {
+            return [];
+        }
+    }
 }
 
 async function assertPublicHttpUrl(url: URL): Promise<void> {
@@ -85,8 +94,8 @@ async function assertPublicHttpUrl(url: URL): Promise<void> {
         return;
     }
 
-    const resolvedAddresses = await lookupCachedDns(url.hostname);
-    if (resolvedAddresses.length === 0 || resolvedAddresses.some(({ address }) => !isPublicIpAddress(address))) {
+    const addresses = await lookupCachedDns(url.hostname);
+    if (addresses.length === 0 || addresses.some((address) => !isPublicIpAddress(address))) {
         throw new Error('Remote host resolves to a private address');
     }
 }

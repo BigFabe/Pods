@@ -149,17 +149,44 @@ async function getSourceBuffer(normalizedSourceUrl: string): Promise<Buffer> {
     return downloadPromise;
 }
 
+class ConcurrencyQueue {
+    private running = 0;
+    private queue: Array<() => void> = [];
+
+    constructor(private maxConcurrent: number) {}
+
+    async run<T>(fn: () => Promise<T>): Promise<T> {
+        if (this.running >= this.maxConcurrent) {
+            await new Promise<void>((resolve) => this.queue.push(resolve));
+        }
+        this.running++;
+        try {
+            return await fn();
+        } finally {
+            this.running--;
+            if (this.queue.length > 0) {
+                const next = this.queue.shift();
+                next?.();
+            }
+        }
+    }
+}
+
+const renderQueue = new ConcurrencyQueue(3);
+
 async function renderArtwork(sourceBuffer: Buffer, size: number): Promise<Buffer> {
-    return sharp(sourceBuffer, { animated: false, failOn: 'none' })
-        .rotate()
-        .resize({
-            width: size,
-            height: size,
-            fit: 'cover',
-            withoutEnlargement: true,
-        })
-        .webp({ quality: 82, effort: 4 })
-        .toBuffer();
+    return renderQueue.run(() =>
+        sharp(sourceBuffer, { animated: false, failOn: 'none' })
+            .rotate()
+            .resize({
+                width: size,
+                height: size,
+                fit: 'cover',
+                withoutEnlargement: true,
+            })
+            .webp({ quality: 80, effort: 3 })
+            .toBuffer()
+    );
 }
 
 export async function getArtwork(sourceUrl: string, preferredSize: number): Promise<ArtworkPayload> {
