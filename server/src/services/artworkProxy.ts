@@ -28,7 +28,6 @@ export type ArtworkPayload = {
 
 const inflightResizedRequests = new Map<string, Promise<ArtworkPayload>>();
 const inflightSourceDownloads = new Map<string, Promise<Buffer>>();
-const failedSourceUrls = new Map<string, number>();
 
 export function quantizeArtworkSize(size: number): number {
     if (!Number.isFinite(size) || size <= 48) {
@@ -116,11 +115,6 @@ async function fetchSourceBuffer(sourceUrl: string): Promise<Buffer> {
 }
 
 async function getSourceBuffer(normalizedSourceUrl: string): Promise<Buffer> {
-    const failedUntil = failedSourceUrls.get(normalizedSourceUrl);
-    if (failedUntil && failedUntil > Date.now()) {
-        throw new Error('Artwork source recently failed (cached error)');
-    }
-
     const rawKey = createHash('sha256').update(normalizedSourceUrl).digest('hex');
     const rawFilePath = path.join(RAW_CACHE_DIR, `${rawKey}.bin`);
 
@@ -146,9 +140,6 @@ async function getSourceBuffer(normalizedSourceUrl: string): Promise<Buffer> {
             const buffer = await fetchSourceBuffer(normalizedSourceUrl);
             await fs.writeFile(rawFilePath, buffer).catch(() => undefined);
             return buffer;
-        } catch (err) {
-            failedSourceUrls.set(normalizedSourceUrl, Date.now() + NEGATIVE_CACHE_TTL_MS);
-            throw err;
         } finally {
             inflightSourceDownloads.delete(rawKey);
         }
