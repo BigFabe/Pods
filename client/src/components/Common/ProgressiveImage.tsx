@@ -1,4 +1,4 @@
-import { ImgHTMLAttributes, useEffect, useMemo, useRef, useState } from 'react';
+import { ImgHTMLAttributes, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
 import { getOriginalImageUrl } from '../../utils/image';
 import './ProgressiveImage.css';
@@ -34,20 +34,47 @@ export default function ProgressiveImage({
     const attemptRef = useRef<number>(0);
     const imageRef = useRef<HTMLImageElement | null>(null);
 
+    const markLoaded = useCallback(() => {
+        setIsLoaded(true);
+        setIsFailed(false);
+        onStatusChange?.('loaded');
+    }, [onStatusChange]);
+
+    const checkComplete = useCallback((img: HTMLImageElement | null) => {
+        if (!img) return;
+        if (img.complete && img.naturalWidth > 0) {
+            markLoaded();
+        }
+    }, [markLoaded]);
+
+    const imageRefCallback = useCallback((img: HTMLImageElement | null) => {
+        imageRef.current = img;
+        checkComplete(img);
+    }, [checkComplete]);
+
     // Reset when primary src changes
     useEffect(() => {
         attemptRef.current = 0;
         setActiveSrc(src);
         setActiveSrcSet(srcSet);
-        setIsLoaded(false);
-        setIsFailed(false);
-        onStatusChange?.('loading');
-    }, [src, srcSet]);
+
+        const img = imageRef.current;
+        if (img && img.complete && img.naturalWidth > 0) {
+            markLoaded();
+        } else {
+            setIsLoaded(false);
+            setIsFailed(false);
+            onStatusChange?.('loading');
+        }
+    }, [src, srcSet, markLoaded, onStatusChange]);
+
+    // Check on activeSrc change
+    useEffect(() => {
+        checkComplete(imageRef.current);
+    }, [activeSrc, checkComplete]);
 
     const handleLoadSuccess = (event: React.SyntheticEvent<HTMLImageElement>) => {
-        setIsLoaded(true);
-        setIsFailed(false);
-        onStatusChange?.('loaded');
+        markLoaded();
         onLoad?.(event);
     };
 
@@ -106,7 +133,7 @@ export default function ProgressiveImage({
 
     return (
         <img
-            ref={imageRef}
+            ref={imageRefCallback}
             src={activeSrc}
             srcSet={activeSrcSet}
             className={mergedClassName}

@@ -283,11 +283,33 @@ export default function RecentEpisodesShowcase() {
         return status !== 'loaded' && status !== 'error';
     }).length;
     const showImageLoader = trackedImageKeys.length > 0 && pendingTrackedImageCount > 0;
+    const [imageLoaderVisible, setImageLoaderVisible] = useState(false);
+
+    useEffect(() => {
+        if (!showImageLoader) {
+            setImageLoaderVisible(false);
+            return;
+        }
+
+        const showTimer = setTimeout(() => {
+            setImageLoaderVisible(true);
+        }, 800);
+
+        // Auto-dismiss after 4 seconds max so it never gets stuck
+        const maxTimer = setTimeout(() => {
+            setImageLoaderVisible(false);
+        }, 4000);
+
+        return () => {
+            clearTimeout(showTimer);
+            clearTimeout(maxTimer);
+        };
+    }, [showImageLoader]);
 
     return (
         <>
             <section className="recent-showcase section-reveal">
-                {showImageLoader && (
+                {showImageLoader && imageLoaderVisible && (
                     <div className="recent-showcase-image-loader" role="status" aria-live="polite">
                         <div className="spinner recent-showcase-image-loader-spinner" aria-hidden="true"></div>
                         <span>
