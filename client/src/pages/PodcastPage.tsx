@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Bookmark } from 'lucide-react';
+import { ArrowLeft, Bookmark, Scissors, Trash2 } from 'lucide-react';
 import { podcastsApi } from '../services/api';
 import { useI18n } from '../contexts/I18nContext';
 import { usePodcastLibrary } from '../contexts/PodcastLibraryContext';
@@ -26,6 +26,7 @@ export default function PodcastPage() {
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
     const [isSavingAutoAdd, setIsSavingAutoAdd] = useState(false);
+    const [isSavingAutoAdSkip, setIsSavingAutoAdSkip] = useState(false);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const { t } = useI18n();
     const { refreshPodcasts } = usePodcastLibrary();
@@ -105,6 +106,21 @@ export default function PodcastPage() {
         }
     };
 
+    const handleToggleAutoAdSkipping = async () => {
+        if (!podcast || isSavingAutoAdSkip) return;
+        const nextValue = !Boolean(podcast.auto_ad_skipping);
+        setPodcast(prev => prev ? { ...prev, auto_ad_skipping: nextValue } : null);
+        setIsSavingAutoAdSkip(true);
+        try {
+            await podcastsApi.update(podcast.id, { auto_ad_skipping: nextValue });
+        } catch (error) {
+            console.error('Failed to update podcast auto ad skipping setting:', error);
+            setPodcast(prev => prev ? { ...prev, auto_ad_skipping: !nextValue } : null);
+        } finally {
+            setIsSavingAutoAdSkip(false);
+        }
+    };
+
     const handlePlay = useCallback((episode: Episode) => {
         play(episode);
     }, [play]);
@@ -144,33 +160,31 @@ export default function PodcastPage() {
     return (
         <>
             <div className="app-shell-page podcast-page">
-                <div className="page-header page-header-split podcast-page-header">
+                <div className="page-header podcast-page-header">
                     <div className="page-header-main podcast-page-header-main">
                         <button className="btn btn-ghost btn-icon" onClick={() => navigate(backTo)}>
                             <ArrowLeft size={24} />
                         </button>
                         <h2 className="podcast-page-title line-clamp-2">{podcast.title}</h2>
                     </div>
-
-                    <button className="btn btn-secondary" onClick={handleUnsubscribe}>
-                        {t('common.delete')}
-                    </button>
                 </div>
 
                 <section className="card podcast-header section-reveal">
-                    <ProgressiveImage
-                        src={getOptimizedImageUrl(podcast.image_url, 640) || '/icon-192.png'}
-                        fallbackSrc={podcast.image_url || '/icon-192.png'}
-                        alt={podcast.title}
-                        className="podcast-header-image"
-                        srcSet={podcastImageSrcSet}
-                        sizes="(max-width: 768px) 120px, 320px"
-                        loading="eager"
-                        decoding="async"
-                        fetchPriority="high"
-                        width={320}
-                        height={320}
-                    />
+                    <div className="podcast-header-artwork-wrap">
+                        <ProgressiveImage
+                            src={getOptimizedImageUrl(podcast.image_url, 640) || '/icon-192.png'}
+                            fallbackSrc={podcast.image_url || '/icon-192.png'}
+                            alt={podcast.title}
+                            className="podcast-header-image"
+                            srcSet={podcastImageSrcSet}
+                            sizes="(max-width: 768px) 160px, 260px"
+                            loading="eager"
+                            decoding="async"
+                            fetchPriority="high"
+                            width={320}
+                            height={320}
+                        />
+                    </div>
 
                     <div className="podcast-header-info">
                         <div className="podcast-header-meta">
@@ -191,24 +205,54 @@ export default function PodcastPage() {
                             )}
                         </div>
 
-                        <div className="podcast-header-actions">
-                            <label
-                                className={`podcast-setting-toggle ${Boolean(podcast.auto_add_listen_later) ? 'is-active' : ''}`}
-                                title={t('podcast.autoAddListenLaterDesc')}
+                        <div className="podcast-header-controls">
+                            <div className="podcast-header-toggles">
+                                <label
+                                    className={`podcast-setting-toggle ${Boolean(podcast.auto_add_listen_later) ? 'is-active' : ''}`}
+                                    title={t('podcast.autoAddListenLaterDesc')}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(podcast.auto_add_listen_later)}
+                                        onChange={handleToggleAutoAddListenLater}
+                                        disabled={isSavingAutoAdd}
+                                        aria-label={t('podcast.autoAddListenLater')}
+                                    />
+                                    <span className="podcast-setting-toggle-slider" aria-hidden="true" />
+                                    <span className="podcast-setting-toggle-label">
+                                        <Bookmark size={15} className="podcast-setting-toggle-icon" />
+                                        {t('podcast.autoAddListenLater')}
+                                    </span>
+                                </label>
+
+                                <label
+                                    className={`podcast-setting-toggle ${Boolean(podcast.auto_ad_skipping) ? 'is-active' : ''}`}
+                                    title={t('podcast.autoAdSkippingDesc')}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(podcast.auto_ad_skipping)}
+                                        onChange={handleToggleAutoAdSkipping}
+                                        disabled={isSavingAutoAdSkip}
+                                        aria-label={t('podcast.autoAdSkipping')}
+                                    />
+                                    <span className="podcast-setting-toggle-slider" aria-hidden="true" />
+                                    <span className="podcast-setting-toggle-label">
+                                        <Scissors size={15} className="podcast-setting-toggle-icon" />
+                                        {t('podcast.autoAdSkipping')}
+                                    </span>
+                                </label>
+                            </div>
+
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-sm podcast-delete-btn"
+                                onClick={handleUnsubscribe}
+                                title={t('podcast.deletePodcast')}
                             >
-                                <input
-                                    type="checkbox"
-                                    checked={Boolean(podcast.auto_add_listen_later)}
-                                    onChange={handleToggleAutoAddListenLater}
-                                    disabled={isSavingAutoAdd}
-                                    aria-label={t('podcast.autoAddListenLater')}
-                                />
-                                <span className="podcast-setting-toggle-slider" aria-hidden="true" />
-                                <span className="podcast-setting-toggle-label">
-                                    <Bookmark size={15} className="podcast-setting-toggle-icon" />
-                                    {t('podcast.autoAddListenLater')}
-                                </span>
-                            </label>
+                                <Trash2 size={15} />
+                                <span>{t('podcast.deletePodcast')}</span>
+                            </button>
                         </div>
                     </div>
                 </section>

@@ -13,6 +13,7 @@ import settingsRoutes from './routes/settings';
 import statsRoutes from './routes/stats';
 import { scheduleEpisodeSearchBootstrap } from './services/episodeSearch';
 import { startAutoRefresh } from './services/podcastRefresher';
+import { startAiAdWorker } from './services/aiAdJobs';
 import { logError, logInfo } from './services/serverLogger';
 
 dotenv.config();
@@ -122,7 +123,8 @@ try {
 
         scheduleEpisodeSearchBootstrap();
 
-        // Start automatic podcast refresh
+        // Recover durable AI jobs before discovering new episodes.
+        startAiAdWorker();
         startAutoRefresh();
     });
     server.timeout = 600_000;

@@ -6,6 +6,7 @@ import { podcastsApi } from '../../services/api';
 import { liveSync } from '../../services/liveSync';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { parseChaptersJson, EpisodeChapter } from '../../utils/formatting';
+import { lockBodyScroll } from '../../utils/scrollLock';
 import ProgressiveImage from '../Common/ProgressiveImage';
 import './Player.css';
 
@@ -82,22 +83,17 @@ export default function AudioPlayer() {
     useEffect(() => {
         if (!isExpandedPlayerOpen) return;
 
-        const previousOverflow = document.body.style.overflow;
-        const previousPaddingRight = document.body.style.paddingRight;
-        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+        const unlock = lockBodyScroll();
         const handleEscape = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 closeExpandedPlayer();
             }
         };
 
-        document.body.style.overflow = 'hidden';
-        document.body.style.paddingRight = scrollbarWidth > 0 ? `${scrollbarWidth}px` : previousPaddingRight;
         window.addEventListener('keydown', handleEscape);
 
         return () => {
-            document.body.style.overflow = previousOverflow;
-            document.body.style.paddingRight = previousPaddingRight;
+            unlock();
             window.removeEventListener('keydown', handleEscape);
         };
     }, [closeExpandedPlayer, isExpandedPlayerOpen]);

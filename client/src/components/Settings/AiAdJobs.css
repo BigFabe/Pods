@@ -1,0 +1,133 @@
+.ai-jobs-collapsible {
+    margin-top: var(--spacing-xl);
+    border-top: 1px solid var(--surface-border);
+    padding-top: var(--spacing-md);
+}
+
+.ai-jobs-toggle-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: transparent;
+    border: none;
+    padding: 0.5rem 0;
+    cursor: pointer;
+    color: var(--color-text-primary);
+    text-align: left;
+    transition: opacity var(--transition-fast);
+}
+
+.ai-jobs-toggle-btn:hover {
+    opacity: 0.8;
+}
+
+.ai-jobs-toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ai-jobs-toggle-label h4 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.ai-jobs-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--radius-full);
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-secondary);
+}
+
+.ai-jobs-body {
+    margin-top: var(--spacing-sm);
+    animation: aiJobsFade 0.15s ease-out;
+}
+
+@keyframes aiJobsFade {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.ai-jobs-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+}
+
+.ai-jobs-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-primary);
+    border: 1px solid var(--surface-border);
+    border-left: 3px solid var(--surface-border);
+}
+
+.ai-jobs-running {
+    border-left-color: var(--color-accent);
+}
+
+.ai-jobs-failed {
+    border-left-color: var(--color-error);
+}
+
+.ai-jobs-published,
+.ai-jobs-done {
+    border-left-color: var(--color-success);
+}
+
+.ai-jobs-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ai-jobs-info small {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+}
+
+.ai-jobs-info strong {
+    font-size: 0.9rem;
+    color: var(--color-text-primary);
+}
+
+.ai-jobs-stage {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+    color: var(--color-text-secondary);
+}
+
+.ai-jobs-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+    .ai-jobs-item {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}

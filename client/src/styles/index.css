@@ -265,7 +265,7 @@ a {
 
 .btn-secondary:hover:not(:disabled) {
   background: var(--color-bg-hover);
-  border-color: var(--color-text-muted);
+  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--surface-border));
 }
 
 .btn-ghost {
@@ -333,6 +333,7 @@ a {
 .input:focus {
   outline: none;
   border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-light);
 }
 
 .input::placeholder {

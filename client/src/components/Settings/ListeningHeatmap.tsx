@@ -5,6 +5,8 @@ import {
     statsApi,
 } from '../../services/api';
 import { useI18n } from '../../contexts/I18nContext';
+import BlockedAdsChart from './BlockedAdsChart';
+import PodcastListeningChart from './PodcastListeningChart';
 import './ListeningHeatmap.css';
 
 type HeatmapCell = ListeningHeatmapDay | null;
@@ -215,6 +217,10 @@ export default function ListeningHeatmap() {
                     </>
                 )}
             </div>
+
+            <PodcastListeningChart />
+
+            <BlockedAdsChart />
         </section>
     );
 }

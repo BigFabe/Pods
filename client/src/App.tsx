@@ -19,6 +19,7 @@ const SearchPage = lazy(() => import('./pages/SearchPage'));
 const ContinueListeningPage = lazy(() => import('./pages/ContinueListeningPage'));
 const ListenLaterPage = lazy(() => import('./pages/ListenLaterPage'));
 const CompletedEpisodesPage = lazy(() => import('./pages/CompletedEpisodesPage'));
+const PodcastsPage = lazy(() => import('./pages/PodcastsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
 function RouteLoadingFallback() {
@@ -53,6 +54,7 @@ function App() {
                                                 <Route path="/recents" element={<RecentsPage />} />
                                                 <Route path="/continue" element={<ContinueListeningPage />} />
                                                 <Route path="/listen-later" element={<ListenLaterPage />} />
+                                                <Route path="/podcasts" element={<PodcastsPage />} />
                                                 <Route path="/settings" element={<SettingsPage />} />
                                                 <Route path="/completed" element={<CompletedEpisodesPage />} />
                                                 <Route path="/podcast/:podcastId" element={<PodcastPage />} />

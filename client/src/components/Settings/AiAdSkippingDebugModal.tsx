@@ -1,24 +1,25 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
     X,
-    Bug,
     Play,
     Loader2,
     Copy,
     Check,
     Search,
-    Scissors,
-    Sparkles,
-    FileText,
     AlertCircle,
-    CheckCircle2
+    CheckCircle2,
+    Volume2,
+    Download,
+    Sparkles,
+    ChevronRight,
+    Clock
 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nContext';
 import {
     aiAdSkippingSettingsApi,
     podcastsApi,
-    type AiAdSkippingDebugResult,
-    type AiAdSkippingProcessResult
+    type AiAdSkippingDebugResult
 } from '../../services/api';
 import type { Episode } from '../../types/episode';
 import type { PodcastSummary } from '../../types/podcast';
@@ -27,20 +28,24 @@ import {
     formatExactDuration
 } from '../../utils/formatting';
 import { extractApiErrorMessage } from '../../utils/errors';
+import { lockBodyScroll } from '../../utils/scrollLock';
 import './AiAdSkippingDebugModal.css';
+import AiJobStage from './AiJobStage';
 
 export interface AiAdSkippingDebugModalProps {
     onClose: () => void;
     initialPodcastId?: number | null;
     initialEpisodeId?: number | null;
     initialEpisode?: Episode | null;
+    initialJobId?: number;
 }
 
 export default function AiAdSkippingDebugModal({
     onClose,
     initialPodcastId,
     initialEpisodeId,
-    initialEpisode
+    initialEpisode,
+    initialJobId
 }: AiAdSkippingDebugModalProps) {
     const { t } = useI18n();
 
@@ -58,14 +63,74 @@ export default function AiAdSkippingDebugModal({
         initialEpisode?.id ?? initialEpisodeId ?? null
     );
 
-    const [isRunningDebug, setIsRunningDebug] = useState(false);
-    const [isProcessingAudio, setIsProcessingAudio] = useState(false);
-    const [debugResult, setDebugResult] = useState<AiAdSkippingDebugResult | AiAdSkippingProcessResult | null>(null);
+    const [isRunningDebug, setIsRunningDebug] = useState(Boolean(initialJobId));
+    const [jobId, setJobId] = useState<number | null>(initialJobId || null);
+    const [jobStage, setJobStage] = useState('queued');
+    const [audioUrl, setAudioUrl] = useState<string | null>(null);
+    const [debugResult, setDebugResult] = useState<AiAdSkippingDebugResult | null>(null);
     const [debugError, setDebugError] = useState<string | null>(null);
 
     const [activeTranscriptTab, setActiveTranscriptTab] = useState<'timestamps' | 'plain'>('timestamps');
     const [transcriptSearch, setTranscriptSearch] = useState('');
     const [copied, setCopied] = useState(false);
+    const [selectedAdIndex, setSelectedAdIndex] = useState<number | null>(null);
+    const [highlightedSegmentId, setHighlightedSegmentId] = useState<number | null>(null);
+    const [scrollTrigger, setScrollTrigger] = useState(0);
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
+    const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
+
+    // Track elapsed time while job is running
+    useEffect(() => {
+        if (!isRunningDebug) {
+            setElapsedSeconds(0);
+            return;
+        }
+        const startTime = Date.now();
+        const interval = setInterval(() => {
+            setElapsedSeconds(Math.floor((Date.now() - startTime) / 1000));
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [isRunningDebug]);
+
+    const formatTimer = (totalSeconds: number): string => {
+        const mins = Math.floor(totalSeconds / 60);
+        const secs = totalSeconds % 60;
+        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    };
+
+    // Prevent background scrolling while modal is open (with ref-counted unlock)
+    useEffect(() => {
+        return lockBodyScroll();
+    }, []);
+
+    // Only short status requests cross the proxy; closing the modal does not cancel server work.
+    useEffect(() => {
+        if (!jobId) {
+            return;
+        }
+        const controller = new AbortController();
+        let timer: ReturnType<typeof setTimeout>;
+        const poll = async () => {
+            try {
+                const job = await aiAdSkippingSettingsApi.job(jobId, controller.signal);
+                if (controller.signal.aborted) return;
+                setJobStage(job.stage);
+                setDebugError(job.error);
+                if (job.audio?.audioUrl) setAudioUrl(job.audio.audioUrl);
+                if (job.result) setDebugResult(job.result);
+                if (['failed', 'done', 'published'].includes(job.status)) {
+                    setIsRunningDebug(false);
+                    return;
+                }
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                setDebugError(extractApiErrorMessage(error, t('settings.aiJobsLoadError')));
+            }
+            timer = setTimeout(poll, 2000);
+        };
+        void poll();
+        return () => { controller.abort(); clearTimeout(timer); };
+    }, [jobId, t]);
 
     // Close on Escape key
     useEffect(() => {
@@ -80,6 +145,7 @@ export default function AiAdSkippingDebugModal({
 
     // Load subscribed podcasts
     useEffect(() => {
+        if (initialJobId) return;
         let isMounted = true;
         const loadPodcasts = async () => {
             try {
@@ -124,6 +190,7 @@ export default function AiAdSkippingDebugModal({
                         setSelectedEpisodeId(null);
                     }
                     setDebugResult(null);
+                    setAudioUrl(null);
                     setDebugError(null);
                 }
             } catch (err) {
@@ -140,37 +207,76 @@ export default function AiAdSkippingDebugModal({
         };
     }, [selectedPodcastId, t]);
 
+    // When selected episode changes, automatically check if it was already processed (or is currently running)
+    useEffect(() => {
+        if (!selectedEpisodeId || initialJobId) return;
+
+        let isMounted = true;
+        const controller = new AbortController();
+
+        const checkExistingJob = async () => {
+            try {
+                const job = await aiAdSkippingSettingsApi.jobByEpisode(selectedEpisodeId, controller.signal);
+                if (!isMounted) return;
+
+                if (job && (job.status === 'done' || job.status === 'published') && job.result) {
+                    // Pre-existing successful job found: show it immediately!
+                    setJobId(job.id);
+                    setJobStage(job.stage);
+                    setDebugResult(job.result);
+                    setAudioUrl(job.audio?.audioUrl || null);
+                    setDebugError(null);
+                    setIsRunningDebug(false);
+                } else if (job && (job.status === 'running' || job.status === 'queued')) {
+                    // Job is currently running on the server: hook into it
+                    setJobId(job.id);
+                    setJobStage(job.stage);
+                    setDebugResult(job.result ?? null);
+                    setAudioUrl(job.audio?.audioUrl || null);
+                    setDebugError(null);
+                    setIsRunningDebug(true);
+                } else {
+                    // No job, or job had an error (failed):
+                    // Do not show results or error automatically; keep clean for manual run
+                    setJobId(null);
+                    setDebugResult(null);
+                    setAudioUrl(null);
+                    setJobStage('queued');
+                    setIsRunningDebug(false);
+                    setDebugError(null);
+                }
+            } catch (err: unknown) {
+                if (!isMounted || controller.signal.aborted) return;
+                setJobId(null);
+                setDebugResult(null);
+                setAudioUrl(null);
+                setIsRunningDebug(false);
+            }
+        };
+
+        void checkExistingJob();
+
+        return () => {
+            isMounted = false;
+            controller.abort();
+        };
+    }, [selectedEpisodeId, initialJobId]);
+
     const handleRunDebug = async () => {
         if (!selectedEpisodeId) return;
 
         setIsRunningDebug(true);
         setDebugError(null);
-
+        setDebugResult(null);
+        setAudioUrl(null);
+        setJobId(null);
+        setJobStage('queued');
         try {
-            const result = await aiAdSkippingSettingsApi.debugEpisode(selectedEpisodeId);
-            setDebugResult(result);
+            const job = await aiAdSkippingSettingsApi.debugEpisode(selectedEpisodeId);
+            setJobId(job.jobId);
         } catch (err: unknown) {
-            console.error('Failed to run AI ad skipping debug:', err);
             setDebugError(extractApiErrorMessage(err, t('settings.aiDebugRunError')));
-        } finally {
             setIsRunningDebug(false);
-        }
-    };
-
-    const handleProcessAudio = async () => {
-        if (!selectedEpisodeId) return;
-
-        setIsProcessingAudio(true);
-        setDebugError(null);
-
-        try {
-            const result = await aiAdSkippingSettingsApi.processEpisode(selectedEpisodeId);
-            setDebugResult(result);
-        } catch (err: unknown) {
-            console.error('Failed to process audio with AI ad skipping:', err);
-            setDebugError(extractApiErrorMessage(err, t('settings.aiProcessRunError')));
-        } finally {
-            setIsProcessingAudio(false);
         }
     };
 
@@ -221,353 +327,424 @@ export default function AiAdSkippingDebugModal({
         );
     }, [debugResult, transcriptSearch]);
 
+    const handleAdClick = (ad: { start: number; end: number; text: string }, index: number) => {
+        setSelectedAdIndex(index);
+        setActiveTranscriptTab('timestamps');
+
+        if (transcriptSearch.trim()) {
+            setTranscriptSearch('');
+        }
+
+        if (!debugResult?.transcriptSegments || debugResult.transcriptSegments.length === 0) return;
+
+        // Match the first segment that overlaps with the ad (matching isAdSegment condition)
+        const targetSegment = debugResult.transcriptSegments.find(
+            seg => seg.start < ad.end && seg.end > ad.start
+        ) || debugResult.transcriptSegments.find(
+            seg => seg.start >= ad.start
+        ) || debugResult.transcriptSegments[0];
+
+        if (targetSegment) {
+            setHighlightedSegmentId(targetSegment.id);
+            setScrollTrigger(prev => prev + 1);
+        }
+    };
+
+    // Scroll transcript container directly to the targeted segment
+    useEffect(() => {
+        if (highlightedSegmentId === null) return;
+        const container = transcriptScrollRef.current;
+        if (!container) return;
+
+        let timeoutId: ReturnType<typeof setTimeout>;
+
+        const doScroll = (attempts = 0) => {
+            const el = document.getElementById(`transcript-seg-${highlightedSegmentId}`);
+            if (el && container) {
+                // Scroll target segment cleanly to the top of the transcript viewport
+                const containerRect = container.getBoundingClientRect();
+                const elRect = el.getBoundingClientRect();
+                const targetScrollTop = container.scrollTop + (elRect.top - containerRect.top) - 16;
+                container.scrollTo({
+                    top: Math.max(0, targetScrollTop),
+                    behavior: 'smooth'
+                });
+            } else if (attempts < 8) {
+                timeoutId = setTimeout(() => doScroll(attempts + 1), 30);
+            }
+        };
+
+        const rafId = requestAnimationFrame(() => doScroll(0));
+
+        return () => {
+            cancelAnimationFrame(rafId);
+            clearTimeout(timeoutId);
+        };
+    }, [highlightedSegmentId, scrollTrigger, activeTranscriptTab]);
+
     // Selected episode details
     const currentEpisode = useMemo(() => {
         return episodes.find(ep => ep.id === selectedEpisodeId) || initialEpisode || null;
     }, [episodes, selectedEpisodeId, initialEpisode]);
 
-    const isReplaced = debugResult && 'replaced' in debugResult && debugResult.replaced;
-
-    return (
+    return createPortal(
         <div className="ai-debug-modal-overlay" onClick={onClose} role="presentation">
             <div
-                className="ai-debug-modal card"
+                className="ai-debug-modal"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="aiDebugModalTitle"
                 onClick={e => e.stopPropagation()}
             >
-                {/* Header */}
-                <div className="ai-debug-header">
-                    <div className="ai-debug-title-area">
-                        <div className="ai-debug-icon-wrap">
-                            <Scissors size={22} />
-                        </div>
-                        <div>
+                {/* Header: Clean typography, context info & inline metrics */}
+                <header className="ai-debug-header">
+                    <div className="ai-debug-header-main">
+                        <div className="ai-debug-title-row">
                             <h3 id="aiDebugModalTitle">{t('settings.aiDebugTitle')}</h3>
-                            <p className="ai-debug-subtitle">
-                                {currentEpisode?.title
-                                    ? currentEpisode.title
-                                    : t('settings.aiDebugSubtitle')}
-                            </p>
+                            {debugResult && (
+                                <div className="ai-debug-header-stats">
+                                    <span className="ai-debug-header-stat count">
+                                        <strong>{debugResult.removedAdSegments.length}</strong> {debugResult.removedAdSegments.length === 1 ? 'Werbeblock' : 'Werbeblöcke'}
+                                    </span>
+                                    {totalRemovedSeconds > 0 && (
+                                        <>
+                                            <span className="ai-debug-header-stat-sep">/</span>
+                                            <span className="ai-debug-header-stat duration">
+                                                <strong>{formatExactDuration(totalRemovedSeconds)}</strong> entfernt
+                                            </span>
+                                        </>
+                                    )}
+                                </div>
+                            )}
                         </div>
+                        <p className="ai-debug-subtitle">
+                            {currentEpisode?.title
+                                ? currentEpisode.title
+                                : t('settings.aiDebugSubtitle')}
+                        </p>
                     </div>
+
                     <button
                         type="button"
                         className="ai-debug-close-btn"
                         onClick={onClose}
                         aria-label={t('common.close')}
                     >
-                        <X size={22} />
+                        <X size={18} />
                     </button>
-                </div>
+                </header>
 
-                {/* Podcast & Episode Selection Bar */}
-                <div className="ai-debug-selection-bar">
-                    <div className="ai-debug-select-group">
-                        <label htmlFor="aiDebugPodcastSelect">{t('settings.aiDebugChoosePodcast')}</label>
-                        <select
-                            id="aiDebugPodcastSelect"
-                            className="input ai-debug-select"
-                            value={selectedPodcastId ?? ''}
-                            onChange={e => {
-                                const id = Number(e.target.value);
-                                setSelectedPodcastId(Number.isInteger(id) ? id : null);
-                            }}
-                            disabled={isLoadingPodcasts || isRunningDebug || isProcessingAudio}
+                {/* Audio Toolbar: Sleek, compact audio player directly below header */}
+                {debugResult && audioUrl && (
+                    <div className="ai-debug-audio-bar">
+                        <div className="ai-debug-audio-label" title={t('settings.aiDebugAudioNotice')}>
+                            <Volume2 size={15} />
+                            <span>{t('settings.aiDebugAudio')}</span>
+                        </div>
+                        <audio
+                            key={audioUrl}
+                            controls
+                            preload="metadata"
+                            src={audioUrl}
+                            className="ai-debug-audio-player"
+                        />
+                        <a
+                            href={audioUrl}
+                            download
+                            className="ai-debug-download-btn"
+                            title={t('settings.aiDebugDownload')}
                         >
-                            {podcasts.map(podcast => (
-                                <option key={podcast.id} value={podcast.id}>
-                                    {podcast.title}
-                                </option>
-                            ))}
-                        </select>
+                            <Download size={14} />
+                            <span>{t('settings.aiDebugDownload')}</span>
+                        </a>
                     </div>
+                )}
 
-                    <div className="ai-debug-select-group">
-                        <label htmlFor="aiDebugEpisodeSelect">{t('settings.aiDebugChooseEpisode')}</label>
-                        <select
-                            id="aiDebugEpisodeSelect"
-                            className="input ai-debug-select"
-                            value={selectedEpisodeId ?? ''}
-                            onChange={e => {
-                                const id = Number(e.target.value);
-                                setSelectedEpisodeId(Number.isInteger(id) ? id : null);
-                                setDebugResult(null);
-                                setDebugError(null);
-                            }}
-                            disabled={isLoadingEpisodes || episodes.length === 0 || isRunningDebug || isProcessingAudio}
-                        >
-                            {isLoadingEpisodes ? (
-                                <option>{t('common.loading')}</option>
-                            ) : episodes.length === 0 ? (
-                                <option>{t('settings.aiDebugNoEpisodes')}</option>
-                            ) : (
-                                episodes.map(episode => (
-                                    <option key={episode.id} value={episode.id}>
-                                        {episode.title}
+                {/* Podcast & Episode Selection Bar (if launched without initialJobId) */}
+                {!initialJobId && (
+                    <div className="ai-debug-selection-bar">
+                        <div className="ai-debug-select-group">
+                            <label htmlFor="aiDebugPodcastSelect">{t('settings.aiDebugChoosePodcast')}</label>
+                            <select
+                                id="aiDebugPodcastSelect"
+                                className="ai-debug-select"
+                                value={selectedPodcastId ?? ''}
+                                onChange={e => {
+                                    const id = Number(e.target.value);
+                                    setSelectedPodcastId(Number.isInteger(id) ? id : null);
+                                }}
+                                disabled={isLoadingPodcasts || isRunningDebug}
+                            >
+                                {podcasts.map(podcast => (
+                                    <option key={podcast.id} value={podcast.id}>
+                                        {podcast.title}
                                     </option>
-                                ))
-                            )}
-                        </select>
-                    </div>
+                                ))}
+                            </select>
+                        </div>
 
-                    <div className="ai-debug-actions-row">
+                        <div className="ai-debug-select-group">
+                            <label htmlFor="aiDebugEpisodeSelect">{t('settings.aiDebugChooseEpisode')}</label>
+                            <select
+                                id="aiDebugEpisodeSelect"
+                                className="ai-debug-select"
+                                value={selectedEpisodeId ?? ''}
+                                onChange={e => {
+                                    const id = Number(e.target.value);
+                                    setSelectedEpisodeId(Number.isInteger(id) ? id : null);
+                                    setDebugResult(null);
+                                    setAudioUrl(null);
+                                    setDebugError(null);
+                                }}
+                                disabled={isLoadingEpisodes || episodes.length === 0 || isRunningDebug}
+                            >
+                                {isLoadingEpisodes ? (
+                                    <option>{t('common.loading')}</option>
+                                ) : episodes.length === 0 ? (
+                                    <option>{t('settings.aiDebugNoEpisodes')}</option>
+                                ) : (
+                                    episodes.map(episode => (
+                                        <option key={episode.id} value={episode.id}>
+                                            {episode.title}
+                                        </option>
+                                    ))
+                                )}
+                            </select>
+                        </div>
+
                         <button
                             type="button"
                             className="btn btn-primary ai-debug-start-btn"
                             onClick={handleRunDebug}
-                            disabled={!selectedEpisodeId || isRunningDebug || isProcessingAudio}
+                            disabled={!selectedEpisodeId || isLoadingEpisodes || isRunningDebug}
                         >
                             {isRunningDebug ? (
                                 <>
-                                    <Loader2 size={16} className="ai-debug-spinner" />
+                                    <Loader2 size={15} className="ai-debug-spinner" />
                                     <span>{t('settings.aiDebugRunning')}</span>
                                 </>
                             ) : (
                                 <>
-                                    <Play size={16} />
+                                    <Play size={15} />
                                     <span>{t('settings.aiDebugRun')}</span>
                                 </>
                             )}
                         </button>
                     </div>
-                </div>
+                )}
 
-                {/* Modal Body */}
-                <div className="ai-debug-body">
-                    {/* Error Notice */}
-                    {debugError && (
-                        <div className="ai-debug-error-banner" role="alert">
-                            <AlertCircle size={18} style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: '8px' }} />
-                            <span>{debugError}</span>
-                        </div>
-                    )}
+                {/* Error Banner */}
+                {debugError && (
+                    <div className="ai-debug-error-banner" role="alert">
+                        <AlertCircle size={16} />
+                        <span>{debugError}</span>
+                    </div>
+                )}
 
-                    {/* Running Banner */}
+                {/* Main Workspace: Fills remaining height, zero nested boxes */}
+                <div className="ai-debug-workspace">
+                    {/* Running State */}
                     {isRunningDebug && (
-                        <div className="ai-debug-running-banner">
-                            <Loader2 size={24} className="ai-debug-spinner" />
-                            <div className="ai-debug-running-text">
-                                <h4>{t('settings.aiDebugRunning')}</h4>
-                                <p>{t('settings.aiDebugRunningNotice')}</p>
+                        <div className="ai-debug-state-container">
+                            <div className="ai-debug-running-card">
+                                <Loader2 size={24} className="ai-debug-spinner" />
+                                <div className="ai-debug-running-details">
+                                    <h4><AiJobStage stage={jobStage} /></h4>
+                                    <div className="ai-debug-running-timer">
+                                        <Clock size={13} />
+                                        <span>{formatTimer(elapsedSeconds)}</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     )}
 
                     {/* Empty Prompt State */}
-                    {!isRunningDebug && !debugResult && (
-                        <div className="ai-debug-prompt-state">
-                            <Bug size={48} className="ai-debug-prompt-icon" />
-                            <p>{t('settings.aiDebugPickEpisode')}</p>
+                    {!initialJobId && !isRunningDebug && !debugResult && (
+                        <div className="ai-debug-state-container">
+                            <div className="ai-debug-empty-prompt">
+                                <Sparkles size={36} className="ai-debug-prompt-icon" />
+                                <p>{t('settings.aiDebugPickEpisode')}</p>
+                            </div>
                         </div>
                     )}
 
-                    {/* Results View */}
+                    {/* Results: Studio Two-Column Split View */}
                     {debugResult && (
-                        <>
-                            {/* Summary Card */}
-                            <div className="ai-debug-summary-card">
-                                <div className="ai-debug-summary-stats">
-                                    <span className={`ai-debug-stat-pill ${debugResult.removedAdSegments.length > 0 ? 'has-ads' : 'success'}`}>
-                                        <Scissors size={14} />
-                                        {t('settings.aiDebugRemovedCount', { count: debugResult.removedAdSegments.length })}
-                                    </span>
-
-                                    {totalRemovedSeconds > 0 && (
-                                        <span className="ai-debug-stat-pill has-ads">
-                                            {t('settings.aiDebugRemovedDuration', {
-                                                duration: formatExactDuration(totalRemovedSeconds)
-                                            })}
-                                        </span>
-                                    )}
-
-                                    {isReplaced && (
-                                        <span className="ai-debug-stat-pill success">
-                                            <CheckCircle2 size={14} />
-                                            {t('settings.aiProcessReplaced')}
-                                        </span>
-                                    )}
-                                </div>
-
-                                {debugResult.removedAdSegments.length > 0 && !isReplaced && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-secondary"
-                                        onClick={handleProcessAudio}
-                                        disabled={isProcessingAudio}
-                                    >
-                                        {isProcessingAudio ? (
-                                            <>
-                                                <Loader2 size={16} className="ai-debug-spinner" />
-                                                <span>{t('settings.aiProcessRunning')}</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Sparkles size={16} />
-                                                <span>{t('settings.aiProcessReplaceAudio')}</span>
-                                            </>
-                                        )}
-                                    </button>
-                                )}
-                            </div>
-
-                            {/* Dual Panel Grid: Removed Ads + Full Transcript */}
-                            <div className="ai-debug-results-grid">
-                                {/* Panel 1: Was entfernt wurde */}
-                                <div className="ai-debug-section-panel">
-                                    <div className="ai-debug-section-header">
-                                        <h4>
-                                            <Scissors size={16} />
-                                            <span>{t('settings.aiDebugRemovedAds')}</span>
-                                        </h4>
-                                        <span className="ai-debug-stat-pill">
+                        <div className="ai-debug-split-view">
+                            {/* Left Pane: Detected Ad Segments */}
+                            <section className="ai-debug-pane skip-blocks-pane">
+                                <div className="ai-debug-pane-header">
+                                    <div className="ai-debug-pane-title">
+                                        <h4>{t('settings.aiDebugRemovedAds')}</h4>
+                                        <span className="ai-debug-count-pill">
                                             {debugResult.removedAdSegments.length}
                                         </span>
                                     </div>
+                                </div>
 
-                                    <div className="ai-debug-panel-content">
-                                        {debugResult.removedAdSegments.length === 0 ? (
-                                            <div className="ai-debug-no-ads">
-                                                <CheckCircle2 size={32} style={{ color: 'var(--color-success)', marginBottom: '8px' }} />
-                                                <p>{t('settings.aiDebugNoAdsRemoved')}</p>
-                                            </div>
-                                        ) : (
-                                            debugResult.removedAdSegments.map((segment, idx) => (
-                                                <div className="ai-debug-ad-card" key={idx}>
-                                                    <div className="ai-debug-ad-card-header">
-                                                        <span className="ai-debug-ad-time">
-                                                            [{formatSecondsToTimestamp(segment.start)} - {formatSecondsToTimestamp(segment.end)}]
+                                <div className="ai-debug-pane-scroll">
+                                    {debugResult.removedAdSegments.length === 0 ? (
+                                        <div className="skip-blocks-empty">
+                                            <CheckCircle2 size={28} className="ai-debug-success-icon" />
+                                            <p>{t('settings.aiDebugNoAdsRemoved')}</p>
+                                        </div>
+                                    ) : (
+                                        <div className="skip-blocks-list">
+                                            {debugResult.removedAdSegments.map((segment, idx) => (
+                                                <article
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    className={`skip-block-entry ${selectedAdIndex === idx ? 'selected' : ''}`}
+                                                    key={idx}
+                                                    onClick={() => handleAdClick(segment, idx)}
+                                                    onKeyDown={e => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            handleAdClick(segment, idx);
+                                                        }
+                                                    }}
+                                                    title={t('settings.aiDebugTranscript')}
+                                                >
+                                                    <div className="skip-block-meta">
+                                                        <span className="skip-block-time">
+                                                            {formatSecondsToTimestamp(segment.start)} – {formatSecondsToTimestamp(segment.end)}
                                                         </span>
-                                                        <span className="ai-debug-ad-duration">
-                                                            {formatExactDuration(segment.end - segment.start)}
-                                                        </span>
+                                                        <div className="skip-block-meta-right">
+                                                            <span className="skip-block-duration">
+                                                                {formatExactDuration(segment.end - segment.start)}
+                                                            </span>
+                                                            <ChevronRight size={13} className="skip-block-chevron" />
+                                                        </div>
                                                     </div>
                                                     {segment.text && (
-                                                        <blockquote className="ai-debug-ad-text">
+                                                        <p className="skip-block-quote">
                                                             „{segment.text}“
-                                                        </blockquote>
+                                                        </p>
                                                     )}
-                                                </div>
-                                            ))
-                                        )}
-
-                                        {debugResult.removedAdStrings && debugResult.removedAdStrings.length > 0 && (
-                                            <div className="ai-debug-strings-box">
-                                                <h5>{t('settings.aiDebugKeywords')}</h5>
-                                                <div>
-                                                    {debugResult.removedAdStrings.map((str, idx) => (
-                                                        <span className="ai-debug-string-tag" key={idx}>
-                                                            {str}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Panel 2: Das Transkript */}
-                                <div className="ai-debug-section-panel">
-                                    <div className="ai-debug-section-header">
-                                        <h4>
-                                            <FileText size={16} />
-                                            <span>{t('settings.aiDebugTranscript')}</span>
-                                        </h4>
-                                        <div className="ai-debug-header-actions">
-                                            {debugResult.transcriptSegments && debugResult.transcriptSegments.length > 0 && (
-                                                <div className="ai-debug-tab-group" role="tablist">
-                                                    <button
-                                                        type="button"
-                                                        className={`ai-debug-tab-btn ${activeTranscriptTab === 'timestamps' ? 'active' : ''}`}
-                                                        onClick={() => setActiveTranscriptTab('timestamps')}
-                                                    >
-                                                        {t('settings.aiDebugTimestampsMode')}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className={`ai-debug-tab-btn ${activeTranscriptTab === 'plain' ? 'active' : ''}`}
-                                                        onClick={() => setActiveTranscriptTab('plain')}
-                                                    >
-                                                        {t('settings.aiDebugPlainMode')}
-                                                    </button>
-                                                </div>
-                                            )}
-                                            <button
-                                                type="button"
-                                                className="btn btn-ghost ai-debug-copy-btn"
-                                                onClick={handleCopyTranscript}
-                                                title={t('settings.aiDebugCopyTranscript')}
-                                            >
-                                                {copied ? <Check size={14} /> : <Copy size={14} />}
-                                                <span>{copied ? t('settings.aiDebugCopied') : t('settings.aiDebugCopyTranscript')}</span>
-                                            </button>
+                                                </article>
+                                            ))}
                                         </div>
-                                    </div>
+                                    )}
 
-                                    {/* Search Bar for transcript */}
-                                    <div className="ai-debug-search-row">
-                                        <Search size={14} style={{ color: 'var(--color-text-muted)' }} />
-                                        <input
-                                            type="text"
-                                            className="ai-debug-search-input"
-                                            placeholder={t('settings.aiDebugSearchPlaceholder')}
-                                            value={transcriptSearch}
-                                            onChange={e => setTranscriptSearch(e.target.value)}
-                                        />
-                                        {transcriptSearch && (
-                                            <button
-                                                type="button"
-                                                className="btn btn-ghost btn-icon"
-                                                onClick={() => setTranscriptSearch('')}
-                                                style={{ padding: '2px' }}
-                                            >
-                                                <X size={14} />
-                                            </button>
-                                        )}
-                                    </div>
-
-                                    <div className="ai-debug-panel-content">
-                                        {activeTranscriptTab === 'timestamps' && debugResult.transcriptSegments && debugResult.transcriptSegments.length > 0 ? (
-                                            <div className="ai-debug-transcript-segments">
-                                                {filteredSegments.length === 0 ? (
-                                                    <p className="settings-device-hint">{t('common.noResults')}</p>
-                                                ) : (
-                                                    filteredSegments.map(segment => {
-                                                        const isAd = isAdSegment(segment.start, segment.end);
-                                                        return (
-                                                            <div
-                                                                key={segment.id}
-                                                                className={`ai-debug-transcript-row ${isAd ? 'is-ad' : ''}`}
-                                                            >
-                                                                <span className="ai-debug-transcript-time">
-                                                                    [{formatSecondsToTimestamp(segment.start)}]
-                                                                </span>
-                                                                {isAd && (
-                                                                    <span className="ai-debug-ad-badge">
-                                                                        {t('settings.aiDebugAdBadge')}
-                                                                    </span>
-                                                                )}
-                                                                <span className="ai-debug-transcript-text">
-                                                                    {segment.text}
-                                                                </span>
-                                                            </div>
-                                                        );
-                                                    })
-                                                )}
+                                    {debugResult.removedAdStrings && debugResult.removedAdStrings.length > 0 && (
+                                        <div className="ai-debug-keywords-box">
+                                            <span className="ai-debug-keywords-label">{t('settings.aiDebugKeywords')}</span>
+                                            <div className="ai-debug-keywords-chips">
+                                                {debugResult.removedAdStrings.map((str, idx) => (
+                                                    <span className="ai-debug-chip" key={idx}>{str}</span>
+                                                ))}
                                             </div>
-                                        ) : (
-                                            <pre className="ai-debug-transcript-plain">
-                                                {debugResult.transcript}
-                                            </pre>
+                                        </div>
+                                    )}
+                                </div>
+                            </section>
+
+                            {/* Right Pane: Transcript & Highlighting */}
+                            <section className="ai-debug-pane ai-debug-transcript-pane">
+                                <div className="ai-debug-pane-header">
+                                    <div className="ai-debug-pane-title">
+                                        <h4>{t('settings.aiDebugTranscript')}</h4>
+                                    </div>
+
+                                    <div className="ai-debug-transcript-toolbar">
+                                        {/* Inline Search Bar inside header to align both panes perfectly */}
+                                        <div className="ai-debug-search-inline">
+                                            <Search size={13} className="ai-debug-search-icon" />
+                                            <input
+                                                type="text"
+                                                className="ai-debug-search-input"
+                                                placeholder={t('settings.aiDebugSearchPlaceholder')}
+                                                value={transcriptSearch}
+                                                onChange={e => setTranscriptSearch(e.target.value)}
+                                            />
+                                            {transcriptSearch && (
+                                                <button
+                                                    type="button"
+                                                    className="ai-debug-search-clear"
+                                                    onClick={() => setTranscriptSearch('')}
+                                                    aria-label="Suche leeren"
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {debugResult.transcriptSegments && debugResult.transcriptSegments.length > 0 && (
+                                            <div className="ai-debug-seg-control" role="tablist">
+                                                <button
+                                                    type="button"
+                                                    className={`ai-debug-seg-btn ${activeTranscriptTab === 'timestamps' ? 'active' : ''}`}
+                                                    onClick={() => setActiveTranscriptTab('timestamps')}
+                                                >
+                                                    {t('settings.aiDebugTimestampsMode')}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`ai-debug-seg-btn ${activeTranscriptTab === 'plain' ? 'active' : ''}`}
+                                                    onClick={() => setActiveTranscriptTab('plain')}
+                                                >
+                                                    {t('settings.aiDebugPlainMode')}
+                                                </button>
+                                            </div>
                                         )}
+
+                                        <button
+                                            type="button"
+                                            className="ai-debug-icon-action-btn"
+                                            onClick={handleCopyTranscript}
+                                            title={t('settings.aiDebugCopyTranscript')}
+                                        >
+                                            {copied ? <Check size={13} /> : <Copy size={13} />}
+                                            <span>{copied ? t('settings.aiDebugCopied') : t('settings.aiDebugCopyTranscript')}</span>
+                                        </button>
                                     </div>
                                 </div>
-                            </div>
-                        </>
+
+                                {/* Transcript Content Stream */}
+                                <div className="ai-debug-pane-scroll transcript-scroll" ref={transcriptScrollRef}>
+                                    {activeTranscriptTab === 'timestamps' && debugResult.transcriptSegments && debugResult.transcriptSegments.length > 0 ? (
+                                        <div className="ai-debug-transcript-stream">
+                                            {filteredSegments.length === 0 ? (
+                                                <p className="ai-debug-no-results">{t('common.noResults')}</p>
+                                            ) : (
+                                                filteredSegments.map(segment => {
+                                                    const isAd = isAdSegment(segment.start, segment.end);
+                                                    const isTarget = highlightedSegmentId === segment.id;
+                                                    return (
+                                                        <div
+                                                            key={segment.id}
+                                                            id={`transcript-seg-${segment.id}`}
+                                                            className={`ai-debug-transcript-row ${isAd ? 'row-skip-marker' : ''} ${isTarget ? 'is-target' : ''}`}
+                                                        >
+                                                            <span className="ai-debug-transcript-ts">
+                                                                {formatSecondsToTimestamp(segment.start)}
+                                                            </span>
+                                                            {isAd && (
+                                                                <span className="transcript-skip-pill">
+                                                                    {t('settings.aiDebugAdBadge')}
+                                                                </span>
+                                                            )}
+                                                            <span className="ai-debug-transcript-text">
+                                                                {segment.text}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <pre className="ai-debug-transcript-plain">
+                                            {debugResult.transcript}
+                                        </pre>
+                                    )}
+                                </div>
+                            </section>
+                        </div>
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

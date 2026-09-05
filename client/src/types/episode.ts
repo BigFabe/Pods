@@ -16,4 +16,5 @@ export interface Episode {
     progress_duration?: number;
     completed?: boolean;
     listen_later_added?: string | null;
+    is_ad_free?: boolean | number;
 }

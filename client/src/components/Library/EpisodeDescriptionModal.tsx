@@ -6,6 +6,8 @@ import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { getPlaybackDeviceId } from '../../utils/playbackIdentity';
+import { isAdFree } from '../../utils/adBlocker';
+import { lockBodyScroll } from '../../utils/scrollLock';
 import ProgressiveImage from '../Common/ProgressiveImage';
 import AiAdSkippingDebugModal from '../Settings/AiAdSkippingDebugModal';
 import './EpisodeDescriptionModal.css';
@@ -70,16 +72,7 @@ export default function EpisodeDescriptionModal({
     }, [episode.id, initialIsInListenLater, showEpisodeActions]);
 
     useEffect(() => {
-        const previousOverflow = document.body.style.overflow;
-        const previousPaddingRight = document.body.style.paddingRight;
-        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-        document.body.style.overflow = 'hidden';
-        document.body.style.paddingRight = scrollbarWidth > 0 ? `${scrollbarWidth}px` : previousPaddingRight;
-
-        return () => {
-            document.body.style.overflow = previousOverflow;
-            document.body.style.paddingRight = previousPaddingRight;
-        };
+        return lockBodyScroll();
     }, []);
 
     const handleToggleListenLater = async () => {
@@ -192,6 +185,11 @@ export default function EpisodeDescriptionModal({
                             >
                                 {episode.podcast_title}
                             </p>
+                        )}
+                        {isAdFree(episode) && (
+                            <div style={{ marginTop: '0.4rem' }}>
+                                <span className="noad-badge">No Ads</span>
+                            </div>
                         )}
 
                         {showEpisodeActions ? (

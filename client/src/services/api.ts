@@ -84,9 +84,12 @@ export interface AiAdSkippingSettings {
     transcriptionBaseUrl: string;
     transcriptionApiKey: string;
     transcriptionModel: string;
+    transcriptionWorkers: number;
     llmBaseUrl: string;
     llmApiKey: string;
     llmModel: string;
+    llmWorkers: number;
+    publicBaseUrl: string;
     podcastIds: number[];
 }
 
@@ -112,15 +115,64 @@ export interface AiAdSkippingDebugResult {
     message: string;
 }
 
-export interface AiAdSkippingProcessResult extends AiAdSkippingDebugResult {
-    processedAudioUrl: string | null;
-    replaced: boolean;
+export interface AiAdJob {
+    id: number;
+    podcast_id: number;
+    episode_id: number | null;
+    kind: 'publish' | 'debug';
+    title: string;
+    podcast_title: string;
+    status: 'queued' | 'running' | 'failed' | 'published' | 'done';
+    stage: string;
+    error: string | null;
+    attempts: number;
+    updated_at: string;
+}
+
+export interface AiAdJobDetail {
+    id: number;
+    status: AiAdJob['status'];
+    stage: string;
+    error: string | null;
+    result: AiAdSkippingDebugResult | null;
+    audio: { audioUrl: string; duration: number; fileSizeBytes: number; chaptersJson: string | null } | null;
 }
 
 export interface DeviceNameSettings {
     deviceName: string;
     defaultDeviceName: string;
     isCustom: boolean;
+}
+
+export interface BlockedAdsPodcastStat {
+    podcastId: number;
+    podcastTitle: string;
+    podcastImageUrl: string;
+    totalBlockedSeconds: number;
+    episodeCount: number;
+    adSegmentsCount: number;
+}
+
+export interface BlockedAdsStatsResponse {
+    totalBlockedSeconds: number;
+    totalEpisodesCount: number;
+    totalSegmentsCount: number;
+    podcasts: BlockedAdsPodcastStat[];
+}
+
+export interface PodcastListeningStat {
+    podcastId: number;
+    podcastTitle: string;
+    podcastImageUrl: string;
+    totalListenedSeconds: number;
+    episodesCount: number;
+}
+
+export interface PodcastListeningStatsResponse {
+    totalListenedSeconds: number;
+    totalPodcastsCount: number;
+    totalEpisodesCount: number;
+    podcasts: PodcastListeningStat[];
 }
 
 export interface ListeningHeatmapDay {
@@ -168,7 +220,7 @@ export const podcastsApi = {
     getById: (podcastId: number) =>
         api.get(`/podcasts/${podcastId}`),
 
-    update: (podcastId: number, data: { auto_add_listen_later?: boolean | number }) =>
+    update: (podcastId: number, data: { auto_add_listen_later?: boolean | number; auto_ad_skipping?: boolean }) =>
         api.patch(`/podcasts/${podcastId}`, data),
 
     subscribe: (feedUrl: string) =>
@@ -287,6 +339,12 @@ export const playbackSettingsApi = {
     }
 };
 
+export interface JingleInfo {
+    exists: boolean;
+    fileName?: string;
+    duration?: number;
+}
+
 export const aiAdSkippingSettingsApi = {
     get: async (): Promise<AiAdSkippingSettings> => {
         const response = await api.get('/settings/ai-ad-skipping');
@@ -298,14 +356,50 @@ export const aiAdSkippingSettingsApi = {
         return response.data;
     },
 
-    debugEpisode: async (episodeId: number): Promise<AiAdSkippingDebugResult> => {
+    debugEpisode: async (episodeId: number): Promise<{ jobId: number }> => {
         const response = await api.post('/settings/ai-ad-skipping/debug-episode', { episodeId });
         return response.data;
     },
 
-    processEpisode: async (episodeId: number): Promise<AiAdSkippingProcessResult> => {
-        const response = await api.post('/settings/ai-ad-skipping/process-episode', { episodeId });
+    jobs: async (signal?: AbortSignal): Promise<AiAdJob[]> => {
+        return (await api.get('/settings/ai-ad-skipping/jobs', { signal, timeout: 15000 })).data;
+    },
+
+    job: async (id: number, signal?: AbortSignal): Promise<AiAdJobDetail> => {
+        return (await api.get(`/settings/ai-ad-skipping/jobs/${id}`, { signal, timeout: 15000 })).data;
+    },
+
+    jobByEpisode: async (episodeId: number, signal?: AbortSignal): Promise<AiAdJobDetail | null> => {
+        try {
+            return (await api.get(`/settings/ai-ad-skipping/episodes/${episodeId}/job`, { signal, timeout: 15000 })).data;
+        } catch (err: unknown) {
+            const axiosErr = err as { response?: { status?: number } };
+            if (axiosErr?.response?.status === 404) return null;
+            throw err;
+        }
+    },
+
+    retryJob: async (id: number): Promise<void> => {
+        await api.post(`/settings/ai-ad-skipping/jobs/${id}/retry`);
+    },
+
+    getJingle: async (): Promise<JingleInfo> => {
+        const response = await api.get('/settings/ai-ad-skipping/jingle');
         return response.data;
+    },
+
+    uploadJingle: async (file: File): Promise<{ success: boolean; fileName: string; duration: number }> => {
+        const response = await api.post('/settings/ai-ad-skipping/jingle', file, {
+            headers: {
+                'Content-Type': file.type || 'application/octet-stream',
+                'X-File-Name': encodeURIComponent(file.name),
+            },
+        });
+        return response.data;
+    },
+
+    deleteJingle: async (): Promise<void> => {
+        await api.delete('/settings/ai-ad-skipping/jingle');
     },
 
     testConnection: async (settings: Partial<AiAdSkippingSettings>): Promise<ConnectionTestResult> => {
@@ -335,6 +429,16 @@ export const statsApi = {
             },
         });
 
+        return response.data;
+    },
+
+    getBlockedAdsStats: async (): Promise<BlockedAdsStatsResponse> => {
+        const response = await api.get('/stats/blocked-ads');
+        return response.data;
+    },
+
+    getPodcastListeningStats: async (): Promise<PodcastListeningStatsResponse> => {
+        const response = await api.get('/stats/podcast-listening');
         return response.data;
     },
 };

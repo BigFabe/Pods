@@ -1,14 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, Bug, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Activity, ArrowLeft, Loader2, Music, Play, Plus, Trash2, Upload, Check, AlertCircle } from 'lucide-react';
 import ThemeSwitcher from '../components/Settings/ThemeSwitcher';
 import ListeningHeatmap from '../components/Settings/ListeningHeatmap';
 import AiAdSkippingDebugModal from '../components/Settings/AiAdSkippingDebugModal';
+import AiAdJobs from '../components/Settings/AiAdJobs';
 import { useI18n } from '../contexts/I18nContext';
 import { useServerSettings } from '../contexts/ServerSettingsContext';
-import { aiAdSkippingSettingsApi, deviceSettingsApi, podcastsApi, type AiAdSkippingSettings, type ConnectionTestResult } from '../services/api';
+import { aiAdSkippingSettingsApi, deviceSettingsApi, podcastsApi, type AiAdSkippingSettings, type ConnectionTestResult, type JingleInfo } from '../services/api';
 import type { PodcastSummary } from '../types/podcast';
 import { getPlaybackDeviceId } from '../utils/playbackIdentity';
+import { formatDuration } from '../utils/formatting';
 import { extractApiErrorMessage } from '../utils/errors';
 
 const MIN_COMPLETION_THRESHOLD_PERCENT = 1;
@@ -20,9 +22,12 @@ const EMPTY_AI_AD_SKIPPING_SETTINGS: AiAdSkippingSettings = {
     transcriptionBaseUrl: '',
     transcriptionApiKey: '',
     transcriptionModel: '',
+    transcriptionWorkers: 2,
     llmBaseUrl: '',
     llmApiKey: '',
     llmModel: '',
+    llmWorkers: 2,
+    publicBaseUrl: '',
     podcastIds: [],
 };
 
@@ -61,6 +66,11 @@ export default function SettingsPage() {
     const [debugPodcastId, setDebugPodcastId] = useState<number | null>(null);
     const [isTestingConnection, setIsTestingConnection] = useState(false);
     const [connectionTestResult, setConnectionTestResult] = useState<ConnectionTestResult | null>(null);
+    const [jingleInfo, setJingleInfo] = useState<JingleInfo | null>(null);
+    const [isUploadingJingle, setIsUploadingJingle] = useState(false);
+
+    const initialDeviceNameLoaded = useRef(false);
+    const initialAiSettingsLoaded = useRef(false);
 
     useEffect(() => {
         setCompletionThresholdInput(String(completionThresholdPercent));
@@ -77,18 +87,21 @@ export default function SettingsPage() {
 
         const loadAiSettings = async () => {
             try {
-                const [settings, podcastsResponse] = await Promise.all([
+                const [settings, podcastsResponse, jingleResponse] = await Promise.all([
                     aiAdSkippingSettingsApi.get(),
-                    podcastsApi.getAll()
+                    podcastsApi.getAll(),
+                    aiAdSkippingSettingsApi.getJingle().catch(() => ({ exists: false })),
                 ]);
 
                 if (!isMounted) {
                     return;
                 }
 
-                setAiSettings(settings);
+                setAiSettings({ ...settings, publicBaseUrl: settings.publicBaseUrl || window.location.origin });
                 setSavedAiSettings(settings);
                 setPodcasts(podcastsResponse.data);
+                setJingleInfo(jingleResponse);
+                initialAiSettingsLoaded.current = true;
             } catch (error) {
                 console.error('Failed to load AI ad skipping settings:', error);
                 if (isMounted) {
@@ -121,6 +134,7 @@ export default function SettingsPage() {
                 setDeviceName(settings.deviceName);
                 setDefaultDeviceName(settings.defaultDeviceName);
                 setIsCustomDeviceName(settings.isCustom);
+                initialDeviceNameLoaded.current = true;
             } catch (error) {
                 console.error('Failed to load device name settings:', error);
                 if (isMounted) {
@@ -139,6 +153,68 @@ export default function SettingsPage() {
             isMounted = false;
         };
     }, [t]);
+
+    // Autosave device name
+    useEffect(() => {
+        if (!initialDeviceNameLoaded.current || isLoadingDeviceName) return;
+
+        const timer = setTimeout(() => {
+            void persistDeviceName(deviceName);
+        }, 700);
+
+        return () => clearTimeout(timer);
+    }, [deviceName]);
+
+    // Autosave playback completion threshold
+    useEffect(() => {
+        if (isPlaybackSettingsLoading) return;
+        const num = Number(completionThresholdInput);
+        if (!Number.isInteger(num) || num < MIN_COMPLETION_THRESHOLD_PERCENT || num > MAX_COMPLETION_THRESHOLD_PERCENT) return;
+        if (num === completionThresholdPercent) return;
+
+        const timer = setTimeout(() => {
+            void updateCompletionThresholdPercent(num);
+        }, 700);
+
+        return () => clearTimeout(timer);
+    }, [completionThresholdInput, completionThresholdPercent, isPlaybackSettingsLoading]);
+
+    // Autosave playback rate
+    useEffect(() => {
+        if (isPlaybackSettingsLoading) return;
+        const num = Number(defaultPlaybackRateInput);
+        if (!Number.isFinite(num) || num < MIN_DEFAULT_PLAYBACK_RATE || num > MAX_DEFAULT_PLAYBACK_RATE) return;
+        if (num === defaultPlaybackRate) return;
+
+        const timer = setTimeout(() => {
+            void updateDefaultPlaybackRate(num);
+        }, 700);
+
+        return () => clearTimeout(timer);
+    }, [defaultPlaybackRateInput, defaultPlaybackRate, isPlaybackSettingsLoading]);
+
+    // Autosave AI Ad Skipping settings
+    useEffect(() => {
+        if (!initialAiSettingsLoaded.current || isLoadingAiSettings) return;
+        if (JSON.stringify(aiSettings) === JSON.stringify(savedAiSettings)) return;
+
+        const timer = setTimeout(async () => {
+            setIsSavingAiSettings(true);
+            setAiSettingsError(null);
+            try {
+                const saved = await aiAdSkippingSettingsApi.update(aiSettings);
+                setSavedAiSettings(saved);
+                setAiSettingsSuccess(t('settings.aiAdSkipSaved'));
+            } catch (error) {
+                console.error('Failed to autosave AI settings:', error);
+                setAiSettingsError(extractApiErrorMessage(error, t('settings.aiAdSkipSaveError')));
+            } finally {
+                setIsSavingAiSettings(false);
+            }
+        }, 800);
+
+        return () => clearTimeout(timer);
+    }, [aiSettings, savedAiSettings, isLoadingAiSettings, t]);
 
     const persistDeviceName = async (nextDeviceName: string) => {
         setIsSavingDeviceName(true);
@@ -190,8 +266,6 @@ export default function SettingsPage() {
         }
     };
 
-    const completionThresholdHasChanged = Number(completionThresholdInput) !== completionThresholdPercent;
-
     const handleDefaultPlaybackRateSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
@@ -213,8 +287,6 @@ export default function SettingsPage() {
             // Error state is already handled by the shared settings context.
         }
     };
-
-    const defaultPlaybackRateHasChanged = Number(defaultPlaybackRateInput) !== defaultPlaybackRate;
 
     const updateAiSettingsInput = (updates: Partial<AiAdSkippingSettings>) => {
         setAiSettings((current) => ({ ...current, ...updates }));
@@ -253,6 +325,35 @@ export default function SettingsPage() {
         setIsDebugModalOpen(true);
     };
 
+    const handleJingleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        setIsUploadingJingle(true);
+        setAiSettingsError(null);
+        try {
+            const result = await aiAdSkippingSettingsApi.uploadJingle(file);
+            setJingleInfo({ exists: true, fileName: result.fileName, duration: result.duration });
+        } catch (error) {
+            setAiSettingsError(extractApiErrorMessage(error, t('settings.aiJingleUploadError')));
+        } finally {
+            setIsUploadingJingle(false);
+            event.target.value = '';
+        }
+    };
+
+    const handleJingleDelete = async () => {
+        setIsUploadingJingle(true);
+        setAiSettingsError(null);
+        try {
+            await aiAdSkippingSettingsApi.deleteJingle();
+            setJingleInfo({ exists: false });
+        } catch (error) {
+            setAiSettingsError(extractApiErrorMessage(error, t('settings.aiJingleDeleteError')));
+        } finally {
+            setIsUploadingJingle(false);
+        }
+    };
+
     const handleTestConnection = async () => {
         setIsTestingConnection(true);
         setConnectionTestResult(null);
@@ -282,7 +383,7 @@ export default function SettingsPage() {
             setAiSettingsSuccess(t('settings.aiAdSkipSaved'));
         } catch (error) {
             console.error('Failed to save AI ad skipping settings:', error);
-            setAiSettingsError(t('settings.aiAdSkipSaveError'));
+            setAiSettingsError(extractApiErrorMessage(error, t('settings.aiAdSkipSaveError')));
         } finally {
             setIsSavingAiSettings(false);
         }
@@ -352,21 +453,23 @@ export default function SettingsPage() {
 
                     <div className="settings-actions">
                         <button
-                            type="submit"
-                            className="btn btn-primary"
-                            disabled={isLoadingDeviceName || isSavingDeviceName}
-                        >
-                            {isSavingDeviceName ? t('common.saving') : t('common.save')}
-                        </button>
-
-                        <button
                             type="button"
-                            className="btn btn-secondary"
+                            className="btn btn-secondary btn-sm"
                             onClick={handleDeviceNameReset}
                             disabled={isLoadingDeviceName || isSavingDeviceName || !isCustomDeviceName}
                         >
                             {t('common.default')}
                         </button>
+
+                        {isSavingDeviceName ? (
+                            <span className="settings-inline-status saving">
+                                <Loader2 size={13} className="spin-animation" /> {t('settings.saving')}
+                            </span>
+                        ) : deviceNameSuccess ? (
+                            <span className="settings-inline-status saved">
+                                <Check size={13} /> {deviceNameSuccess}
+                            </span>
+                        ) : null}
                     </div>
                 </form>
 
@@ -402,19 +505,7 @@ export default function SettingsPage() {
                         </div>
                     </div>
 
-                    <div className="settings-actions">
-                        <button
-                            type="submit"
-                            className="btn btn-primary"
-                            disabled={
-                                isPlaybackSettingsLoading
-                                || isPlaybackSettingsSaving
-                                || !completionThresholdHasChanged
-                            }
-                        >
-                            {isPlaybackSettingsSaving ? t('common.saving') : t('common.save')}
-                        </button>
-                    </div>
+                    {/* Autosaved */}
                 </form>
 
                 {completionThresholdInputError && <p className="error-message">{completionThresholdInputError}</p>}
@@ -442,19 +533,7 @@ export default function SettingsPage() {
                         </div>
                     </div>
 
-                    <div className="settings-actions">
-                        <button
-                            type="submit"
-                            className="btn btn-primary"
-                            disabled={
-                                isPlaybackSettingsLoading
-                                || isPlaybackSettingsSaving
-                                || !defaultPlaybackRateHasChanged
-                            }
-                        >
-                            {isPlaybackSettingsSaving ? t('common.saving') : t('common.save')}
-                        </button>
-                    </div>
+                    {/* Autosaved */}
                 </form>
 
                 {defaultPlaybackRateInputError && <p className="error-message">{defaultPlaybackRateInputError}</p>}
@@ -463,97 +542,234 @@ export default function SettingsPage() {
 
 
             <section className="card settings-section section-reveal section-delay-3">
-                <div className="section-header settings-section-header">
-                    <h3>{t('settings.aiAdSkip')}</h3>
-                </div>
-
-                <p className="settings-section-copy">{t('settings.aiAdSkipCopy')}</p>
-
-                <div className="settings-ai-toolbar">
+                <div className="section-header settings-section-header settings-adblocker-header">
+                    <div className="settings-adblocker-title-row">
+                        <h3>{t('settings.aiAdSkip')}</h3>
+                        {isSavingAiSettings ? (
+                            <span className="settings-autosave-badge is-saving">
+                                <Loader2 size={12} className="spin-animation" /> {t('settings.saving')}
+                            </span>
+                        ) : aiSettingsSuccess && !aiSettingsHasChanged ? (
+                            <span className="settings-autosave-badge is-saved">
+                                <Check size={12} /> {t('settings.saved')}
+                            </span>
+                        ) : aiSettingsError ? (
+                            <span className="settings-autosave-badge is-error">
+                                <AlertCircle size={12} /> {t('settings.saveError')}
+                            </span>
+                        ) : null}
+                    </div>
                     <button
                         type="button"
-                        className="btn btn-secondary"
+                        className="btn btn-secondary btn-sm"
                         onClick={() => handleOpenDebug()}
                     >
-                        <Bug size={16} />
+                        <Play size={14} />
                         <span>{t('settings.aiDebugButton')}</span>
                     </button>
                 </div>
 
-                <form className="settings-device-form" onSubmit={handleAiSettingsSubmit}>
-                    <div className="settings-ai-grid">
-                        <div className="form-group">
-                            <label htmlFor="aiTranscriptionBaseUrl">{t('settings.aiTranscriptionBaseUrl')}</label>
-                            <input
-                                id="aiTranscriptionBaseUrl"
-                                className="input"
-                                type="url"
-                                value={aiSettings.transcriptionBaseUrl}
-                                onChange={(event) => updateAiSettingsInput({ transcriptionBaseUrl: event.target.value })}
-                                placeholder="https://api.example.com/v1"
-                                disabled={isLoadingAiSettings || isSavingAiSettings}
-                            />
+                <form className="settings-device-form settings-adblocker-form" onSubmit={handleAiSettingsSubmit}>
+                    <div className="form-group settings-adblocker-url-group">
+                        <label htmlFor="aiPublicBaseUrl">{t('settings.aiPublicBaseUrl')}</label>
+                        <input
+                            id="aiPublicBaseUrl"
+                            type="url"
+                            className="input"
+                            value={aiSettings.publicBaseUrl}
+                            onChange={event => updateAiSettingsInput({ publicBaseUrl: event.target.value })}
+                            placeholder="https://podcasts.example.com"
+                            disabled={isLoadingAiSettings || isSavingAiSettings}
+                        />
+                    </div>
+
+                    <div className="settings-adblocker-services">
+                        {/* Service 1: Transkription */}
+                        <div className="settings-service-card">
+                            <div className="settings-service-title">
+                                <h4>Transkription (Whisper / Speech-to-Text)</h4>
+                            </div>
+                            <div className="settings-service-grid">
+                                <div className="form-group">
+                                    <label htmlFor="aiTranscriptionBaseUrl">{t('settings.aiTranscriptionBaseUrl')}</label>
+                                    <input
+                                        id="aiTranscriptionBaseUrl"
+                                        className="input"
+                                        type="url"
+                                        value={aiSettings.transcriptionBaseUrl}
+                                        onChange={(event) => updateAiSettingsInput({ transcriptionBaseUrl: event.target.value })}
+                                        placeholder="https://api.example.com/v1"
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label htmlFor="aiTranscriptionApiKey">{t('settings.aiTranscriptionApiKey')}</label>
+                                    <input
+                                        id="aiTranscriptionApiKey"
+                                        className="input"
+                                        type="password"
+                                        value={aiSettings.transcriptionApiKey}
+                                        onChange={(event) => updateAiSettingsInput({ transcriptionApiKey: event.target.value })}
+                                        placeholder={t('settings.aiApiKeyPlaceholder')}
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label htmlFor="aiTranscriptionModel">{t('settings.aiTranscriptionModel')}</label>
+                                    <input
+                                        id="aiTranscriptionModel"
+                                        className="input"
+                                        type="text"
+                                        value={aiSettings.transcriptionModel || ''}
+                                        onChange={(event) => updateAiSettingsInput({ transcriptionModel: event.target.value })}
+                                        placeholder={t('settings.aiTranscriptionModelPlaceholder')}
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                                <div className="form-group settings-worker-field">
+                                    <label htmlFor="aiTranscriptionWorkers">{t('settings.aiTranscriptionWorkers')}</label>
+                                    <input
+                                        id="aiTranscriptionWorkers"
+                                        className="input"
+                                        type="number"
+                                        min={1}
+                                        max={8}
+                                        step={1}
+                                        value={aiSettings.transcriptionWorkers}
+                                        onChange={(event) => updateAiSettingsInput({ transcriptionWorkers: Number(event.target.value) })}
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                            </div>
                         </div>
-                        <div className="form-group">
-                            <label htmlFor="aiTranscriptionApiKey">{t('settings.aiTranscriptionApiKey')}</label>
-                            <input
-                                id="aiTranscriptionApiKey"
-                                className="input"
-                                type="password"
-                                value={aiSettings.transcriptionApiKey}
-                                onChange={(event) => updateAiSettingsInput({ transcriptionApiKey: event.target.value })}
-                                placeholder={t('settings.aiApiKeyPlaceholder')}
-                                disabled={isLoadingAiSettings || isSavingAiSettings}
-                            />
+
+                        {/* Service 2: Werbeerkennung */}
+                        <div className="settings-service-card">
+                            <div className="settings-service-title">
+                                <h4>Werbeerkennung (LLM)</h4>
+                            </div>
+                            <div className="settings-service-grid">
+                                <div className="form-group">
+                                    <label htmlFor="aiLlmBaseUrl">{t('settings.aiLlmBaseUrl')}</label>
+                                    <input
+                                        id="aiLlmBaseUrl"
+                                        className="input"
+                                        type="url"
+                                        value={aiSettings.llmBaseUrl}
+                                        onChange={(event) => updateAiSettingsInput({ llmBaseUrl: event.target.value })}
+                                        placeholder="https://api.example.com/v1"
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label htmlFor="aiLlmApiKey">{t('settings.aiLlmApiKey')}</label>
+                                    <input
+                                        id="aiLlmApiKey"
+                                        className="input"
+                                        type="password"
+                                        value={aiSettings.llmApiKey}
+                                        onChange={(event) => updateAiSettingsInput({ llmApiKey: event.target.value })}
+                                        placeholder={t('settings.aiApiKeyPlaceholder')}
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label htmlFor="aiLlmModel">{t('settings.aiLlmModel')}</label>
+                                    <input
+                                        id="aiLlmModel"
+                                        className="input"
+                                        type="text"
+                                        value={aiSettings.llmModel}
+                                        onChange={(event) => updateAiSettingsInput({ llmModel: event.target.value })}
+                                        placeholder="gpt-4.1-mini"
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                                <div className="form-group settings-worker-field">
+                                    <label htmlFor="aiLlmWorkers">{t('settings.aiLlmWorkers')}</label>
+                                    <input
+                                        id="aiLlmWorkers"
+                                        className="input"
+                                        type="number"
+                                        min={1}
+                                        max={8}
+                                        step={1}
+                                        value={aiSettings.llmWorkers}
+                                        onChange={(event) => updateAiSettingsInput({ llmWorkers: Number(event.target.value) })}
+                                        disabled={isLoadingAiSettings || isSavingAiSettings}
+                                    />
+                                </div>
+                            </div>
                         </div>
-                        <div className="form-group">
-                            <label htmlFor="aiTranscriptionModel">{t('settings.aiTranscriptionModel')}</label>
-                            <input
-                                id="aiTranscriptionModel"
-                                className="input"
-                                type="text"
-                                value={aiSettings.transcriptionModel || ''}
-                                onChange={(event) => updateAiSettingsInput({ transcriptionModel: event.target.value })}
-                                placeholder={t('settings.aiTranscriptionModelPlaceholder')}
-                                disabled={isLoadingAiSettings || isSavingAiSettings}
-                            />
+                    </div>
+
+                    {/* Hinweiston bei Werbeschnitt */}
+                    <div className="settings-service-card settings-jingle-card">
+                        <div className="settings-service-title">
+                            <h4>{t('settings.aiJingleTitle')}</h4>
                         </div>
-                        <div className="form-group">
-                            <label htmlFor="aiLlmBaseUrl">{t('settings.aiLlmBaseUrl')}</label>
-                            <input
-                                id="aiLlmBaseUrl"
-                                className="input"
-                                type="url"
-                                value={aiSettings.llmBaseUrl}
-                                onChange={(event) => updateAiSettingsInput({ llmBaseUrl: event.target.value })}
-                                placeholder="https://api.example.com/v1"
-                                disabled={isLoadingAiSettings || isSavingAiSettings}
-                            />
-                        </div>
-                        <div className="form-group">
-                            <label htmlFor="aiLlmApiKey">{t('settings.aiLlmApiKey')}</label>
-                            <input
-                                id="aiLlmApiKey"
-                                className="input"
-                                type="password"
-                                value={aiSettings.llmApiKey}
-                                onChange={(event) => updateAiSettingsInput({ llmApiKey: event.target.value })}
-                                placeholder={t('settings.aiApiKeyPlaceholder')}
-                                disabled={isLoadingAiSettings || isSavingAiSettings}
-                            />
-                        </div>
-                        <div className="form-group">
-                            <label htmlFor="aiLlmModel">{t('settings.aiLlmModel')}</label>
-                            <input
-                                id="aiLlmModel"
-                                className="input"
-                                type="text"
-                                value={aiSettings.llmModel}
-                                onChange={(event) => updateAiSettingsInput({ llmModel: event.target.value })}
-                                placeholder="gpt-4.1-mini"
-                                disabled={isLoadingAiSettings || isSavingAiSettings}
-                            />
-                        </div>
+                        {jingleInfo?.exists ? (
+                            <div className="settings-jingle-active">
+                                <div className="settings-jingle-info">
+                                    <Music size={18} className="settings-jingle-icon" />
+                                    <div className="settings-jingle-meta">
+                                        <strong>{jingleInfo.fileName || 'Hinweiston.mp3'}</strong>
+                                        {jingleInfo.duration ? (
+                                            <span className="settings-jingle-duration">
+                                                {formatDuration(jingleInfo.duration)}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                </div>
+                                <audio controls src="/api/settings/ai-ad-skipping/jingle/audio" className="settings-jingle-audio" />
+                                <div className="settings-jingle-actions">
+                                    <label className="btn btn-secondary btn-sm settings-jingle-upload-label">
+                                        <Upload size={14} />
+                                        <span>{t('settings.aiJingleReplace')}</span>
+                                        <input
+                                            type="file"
+                                            accept="audio/*"
+                                            style={{ display: 'none' }}
+                                            onChange={handleJingleUpload}
+                                            disabled={isUploadingJingle}
+                                        />
+                                    </label>
+                                    <button
+                                        type="button"
+                                        className="btn btn-ghost btn-icon"
+                                        onClick={handleJingleDelete}
+                                        disabled={isUploadingJingle}
+                                        title={t('settings.aiJingleRemove')}
+                                        aria-label={t('settings.aiJingleRemove')}
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="settings-jingle-empty">
+                                <label className="settings-jingle-dropzone">
+                                    <input
+                                        type="file"
+                                        accept="audio/*"
+                                        style={{ display: 'none' }}
+                                        onChange={handleJingleUpload}
+                                        disabled={isUploadingJingle}
+                                    />
+                                    {isUploadingJingle ? (
+                                        <>
+                                            <Loader2 size={18} className="settings-spinner" />
+                                            <span>{t('settings.aiJingleUploading')}</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Upload size={18} />
+                                            <span>{t('settings.aiJingleUpload')}</span>
+                                        </>
+                                    )}
+                                </label>
+                            </div>
+                        )}
                     </div>
 
                     <div className="settings-ai-test-row">
@@ -565,12 +781,12 @@ export default function SettingsPage() {
                         >
                             {isTestingConnection ? (
                                 <>
-                                    <Loader2 size={16} className="settings-spinner" />
+                                    <Loader2 size={15} className="settings-spinner" />
                                     <span>{t('settings.aiTestingConnection')}</span>
                                 </>
                             ) : (
                                 <>
-                                    <Activity size={16} />
+                                    <Activity size={15} />
                                     <span>{t('settings.aiTestConnection')}</span>
                                 </>
                             )}
@@ -580,20 +796,17 @@ export default function SettingsPage() {
                     {connectionTestResult && (
                         <div className={`settings-ai-test-banner ${connectionTestResult.success ? 'success' : 'error'}`}>
                             <div className="settings-ai-test-item">
-                                <strong>{t('settings.aiTranscriptionModel')}:</strong> {connectionTestResult.transcription.ok ? '✅' : '❌'} {connectionTestResult.transcription.message}
+                                <strong>Transkription:</strong> {connectionTestResult.transcription.ok ? '✅' : '❌'} {connectionTestResult.transcription.message}
                             </div>
                             <div className="settings-ai-test-item">
-                                <strong>{t('settings.aiLlmModel')}:</strong> {connectionTestResult.llm.ok ? '✅' : '❌'} {connectionTestResult.llm.message}
+                                <strong>Werbeerkennung:</strong> {connectionTestResult.llm.ok ? '✅' : '❌'} {connectionTestResult.llm.message}
                             </div>
                         </div>
                     )}
 
                     <div className="settings-ai-podcasts">
                         <div className="settings-ai-podcasts-header">
-                            <div>
-                                <h4>{t('settings.aiPodcasts')}</h4>
-                                <p className="settings-section-copy">{t('settings.aiPodcastsCopy')}</p>
-                            </div>
+                            <h4>{t('settings.aiPodcasts')}</h4>
                             <div className="settings-ai-add-row">
                                 <select
                                     className="input"
@@ -632,7 +845,7 @@ export default function SettingsPage() {
                                             aria-label={t('settings.aiDebugPodcast')}
                                             title={t('settings.aiDebugPodcast')}
                                         >
-                                            <Bug size={18} />
+                                            <Play size={16} />
                                         </button>
                                         <button
                                             type="button"
@@ -640,7 +853,7 @@ export default function SettingsPage() {
                                             onClick={() => handleRemoveAiPodcast(podcast.id)}
                                             aria-label={t('settings.aiRemovePodcast')}
                                         >
-                                            <Trash2 size={18} />
+                                            <Trash2 size={16} />
                                         </button>
                                     </div>
                                 </div>
@@ -648,19 +861,12 @@ export default function SettingsPage() {
                         </div>
                     </div>
 
-                    <div className="settings-actions">
-                        <button
-                            type="submit"
-                            className="btn btn-primary"
-                            disabled={isLoadingAiSettings || isSavingAiSettings || !aiSettingsHasChanged}
-                        >
-                            {isSavingAiSettings ? t('common.saving') : t('common.save')}
-                        </button>
-                    </div>
+                    {/* Autosaved */}
                 </form>
 
                 {aiSettingsError && <p className="error-message">{aiSettingsError}</p>}
                 {aiSettingsSuccess && <p className="success-message">{aiSettingsSuccess}</p>}
+                <AiAdJobs />
             </section>
 
 

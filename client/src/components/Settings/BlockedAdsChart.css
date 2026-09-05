@@ -1,0 +1,283 @@
+/* ─── Blocked Ads Statistics Chart ─── */
+
+.blocked-ads-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.25rem;
+    background: var(--color-bg-card);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    margin-top: 1rem;
+}
+
+.blocked-ads-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.blocked-ads-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.blocked-ads-title-icon {
+    color: var(--color-accent);
+    flex-shrink: 0;
+}
+
+.blocked-ads-title-group h4 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.blocked-ads-summary-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--surface-border);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+}
+
+.blocked-ads-summary-banner strong {
+    color: var(--color-text-primary);
+    font-weight: 700;
+}
+
+.blocked-ads-summary-highlight {
+    color: var(--color-accent) !important;
+}
+
+/* ─── Layout: Donut Chart + Ranking List ─── */
+
+.blocked-ads-body {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 2rem;
+    align-items: center;
+}
+
+/* Donut Chart */
+
+.blocked-ads-chart-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    user-select: none;
+}
+
+.blocked-ads-donut-svg {
+    width: 220px;
+    height: 220px;
+    overflow: visible;
+}
+
+.blocked-ads-slice {
+    cursor: pointer;
+    transition: opacity var(--transition-fast), transform var(--transition-fast), filter var(--transition-fast);
+}
+
+.blocked-ads-slice:hover,
+.blocked-ads-slice.is-active {
+    opacity: 1;
+    filter: brightness(1.15) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.4));
+}
+
+.blocked-ads-donut-svg.has-selection .blocked-ads-slice:not(.is-active) {
+    opacity: 0.35;
+}
+
+.blocked-ads-center-text {
+    pointer-events: none;
+    text-anchor: middle;
+}
+
+.blocked-ads-center-value {
+    font-size: 1.35rem;
+    font-weight: 800;
+    fill: var(--color-text-primary);
+    font-family: inherit;
+}
+
+.blocked-ads-center-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    fill: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-family: inherit;
+}
+
+/* Ranking List */
+
+.blocked-ads-ranking-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.blocked-ads-ranking-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--surface-border);
+    cursor: pointer;
+    transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.blocked-ads-ranking-item:hover,
+.blocked-ads-ranking-item.is-active {
+    background: var(--color-bg-hover);
+    border-color: var(--color-accent);
+}
+
+.blocked-ads-ranking-item:hover .blocked-ads-podcast-title,
+.blocked-ads-ranking-item.is-active .blocked-ads-podcast-title {
+    color: var(--color-accent);
+}
+
+.blocked-ads-ranking-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.blocked-ads-ranking-left {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.blocked-ads-color-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+}
+
+.blocked-ads-podcast-thumb {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--color-bg-tertiary);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.blocked-ads-podcast-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.blocked-ads-podcast-title {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.blocked-ads-podcast-episodes {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+}
+
+.blocked-ads-ranking-right {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-shrink: 0;
+}
+
+.blocked-ads-duration-text {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.blocked-ads-percent-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 42px;
+    padding: 0.15rem 0.4rem;
+    border-radius: var(--radius-full);
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--color-bg-tertiary);
+    border: 1px solid var(--surface-border);
+    color: var(--color-text-secondary);
+}
+
+.blocked-ads-progress-track {
+    width: 100%;
+    height: 4px;
+    background: var(--color-bg-tertiary);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.blocked-ads-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width var(--transition-base);
+}
+
+/* Empty & Loading */
+
+.blocked-ads-empty,
+.blocked-ads-loading {
+    padding: 2.5rem 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.blocked-ads-empty p {
+    margin: 0.5rem 0 0;
+    font-size: 0.88rem;
+    color: var(--color-text-muted);
+    max-width: 42ch;
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+    .blocked-ads-body {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+    }
+
+    .blocked-ads-chart-wrap {
+        padding: 0.5rem 0;
+    }
+}

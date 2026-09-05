@@ -8,6 +8,7 @@ import {
 import { deleteEpisodesByIds, upsertEpisodesByPodcastId } from './episodeSearch';
 import { getMemoryUsageSnapshot, logError, logInfo } from './serverLogger';
 import { publishLiveSyncMutation } from './liveSyncEvents';
+import { discardAiAdJob } from './aiAdJobs';
 
 const REFRESH_INTERVAL = 60 * 60 * 1000; // 1 hour in milliseconds
 
@@ -61,22 +62,35 @@ export async function refreshAllPodcasts() {
     });
 }
 
-export async function refreshPodcastById(
-    podcastId: number,
-    feedUrl: string,
-    title: string
-): Promise<{ insertedCount: number; removedCount: number }> {
+const activeRefreshes = new Map<number, Promise<{ insertedCount: number; removedCount: number }>>();
+
+export function refreshPodcastById(podcastId: number, feedUrl: string, title: string) {
+    const active = activeRefreshes.get(podcastId);
+    if (active) return active;
+    const task = refreshPodcast(podcastId, feedUrl, title).finally(() => activeRefreshes.delete(podcastId));
+    activeRefreshes.set(podcastId, task);
+    return task;
+}
+
+async function refreshPodcast(podcastId: number, feedUrl: string, title: string): Promise<{ insertedCount: number; removedCount: number }> {
     const startedAt = Date.now();
 
     try {
         const feedData = await parsePodcastFeed(feedUrl);
         const updatedAt = new Date().toISOString();
+        // An unsubscribe while the feed was loading must not recreate episodes/jobs.
+        if (!dbGet('SELECT id FROM podcasts WHERE id = ?', [podcastId])) return { insertedCount: 0, removedCount: 0 };
 
         const existingEpisodes = dbAll(
             'SELECT id, guid FROM episodes WHERE podcast_id = ?',
             [podcastId]
         ) as Array<{ id: number; guid: string }>;
         const currentGuids = new Set(feedData.episodes.map(episode => episode.guid));
+        const staleJobs = dbAll('SELECT id, guid, status FROM ai_ad_jobs WHERE podcast_id = ?', [podcastId])
+            .filter(job => !currentGuids.has(job.guid));
+        for (const job of staleJobs) {
+            discardAiAdJob(job.id);
+        }
         const episodeIdsToDelete = existingEpisodes
             .filter(episode => !currentGuids.has(episode.guid))
             .map(episode => episode.id);
@@ -196,6 +210,6 @@ export function startAutoRefresh() {
     // Run immediately on startup
     refreshAllPodcasts();
 
-    // Then run every hour
+    // One discovery schedule for all podcasts. New selected episodes are staged during the normal import.
     setInterval(refreshAllPodcasts, REFRESH_INTERVAL);
 }

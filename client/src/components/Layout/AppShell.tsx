@@ -1,4 +1,4 @@
-import { Bookmark, History, House, PlayCircle, SlidersHorizontal } from 'lucide-react';
+import { Bookmark, History, House, PlayCircle, SlidersHorizontal, ArrowRight } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import Navbar from '../Navbar/Navbar';
 import { usePodcastLibrary } from '../../contexts/PodcastLibraryContext';
@@ -62,8 +62,19 @@ function LibrarySidebar() {
             </div>
 
             <div className="library-sidebar-header">
-                <h2 className="library-sidebar-title">{t('nav.podcasts')}</h2>
-                <span className="library-sidebar-count">{podcasts.length}</span>
+                <NavLink
+                    to="/podcasts"
+                    className={({ isActive }) =>
+                        `library-sidebar-header-link${isActive ? ' library-sidebar-header-link-active' : ''}`
+                    }
+                    title={t('nav.allPodcasts')}
+                >
+                    <div className="library-sidebar-header-title-group">
+                        <h2 className="library-sidebar-title">{t('nav.podcasts')}</h2>
+                        <span className="library-sidebar-count">{podcasts.length}</span>
+                    </div>
+                    <ArrowRight size={14} className="library-sidebar-header-arrow" />
+                </NavLink>
             </div>
 
             <div className="library-sidebar-body">
@@ -118,7 +129,7 @@ function LibrarySidebar() {
 
 export default function AppShell() {
     const location = useLocation();
-    const isFullWidthPage = ['/settings', '/continue', '/listen-later', '/completed'].includes(location.pathname)
+    const isFullWidthPage = ['/settings', '/continue', '/listen-later', '/completed', '/podcasts'].includes(location.pathname)
         || location.pathname.startsWith('/podcast/');
 
     return (

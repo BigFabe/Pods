@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 
-const dbPath = path.join(__dirname, '../../data/podcast.db');
+const dbPath = process.env.PODCAST_DB_PATH || path.join(__dirname, '../../data/podcast.db');
 
 const db = new Database(dbPath);
 
@@ -186,8 +186,29 @@ export function initDatabase() {
     )
   `);
 
+  // Staged episodes are deliberately NOT in episodes: no API, search or sync can publish them early.
+  dbRun(`CREATE TABLE IF NOT EXISTS ai_ad_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    podcast_id INTEGER NOT NULL,
+    guid TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'publish',
+    episode_id INTEGER,
+    episode_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    stage TEXT NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    result_json TEXT,
+    artifact_json TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(podcast_id, guid, kind)
+  )`);
+  dbRun('CREATE INDEX IF NOT EXISTS idx_ai_ad_jobs_status ON ai_ad_jobs(status, id)');
+
   // Create indexes for performance
   dbRun(`CREATE INDEX IF NOT EXISTS idx_episodes_podcast_id ON episodes(podcast_id)`);
+  dbRun(`CREATE INDEX IF NOT EXISTS idx_episodes_podcast_pub_date ON episodes(podcast_id, pub_date DESC)`);
   dbRun(`CREATE INDEX IF NOT EXISTS idx_episodes_pub_date ON episodes(pub_date DESC)`);
   dbRun(`CREATE INDEX IF NOT EXISTS idx_episodes_created_at ON episodes(created_at DESC)`);
   dbRun(`CREATE INDEX IF NOT EXISTS idx_episodes_updated_at ON episodes(updated_at DESC)`);
@@ -213,7 +234,7 @@ export function initDatabase() {
 }
 
 // Batch insert episodes in a transaction for better performance
-export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
+export type FeedEpisode = {
   guid: string;
   title: string;
   description?: string;
@@ -223,7 +244,9 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
   duration?: number;
   fileSizeBytes?: number;
   pubDate?: Date;
-}>): number {
+};
+
+export function dbInsertEpisodesBatch(podcastId: number, episodes: FeedEpisode[]): number {
   // Use ISO format timestamps for consistency with delta sync
   const insert = db.prepare(`
     INSERT INTO episodes (podcast_id, guid, title, description, audio_url, image_url, chapters_json, duration, file_size_bytes, pub_date, created_at, updated_at)
@@ -253,8 +276,23 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: Array<{
 
   const insertMany = db.transaction((eps: typeof episodes) => {
     let inserted = 0;
-    for (const ep of eps) {
+    let selected = false;
+    try {
+      selected = JSON.parse(dbGet('SELECT value FROM settings WHERE key = ?', ['ai_ad_skipping_settings'])?.value || '{}')
+        .podcastIds?.includes(podcastId) === true;
+    } catch { /* Unconfigured podcasts are delivered normally. */ }
+    for (const source of eps) {
       const now = new Date().toISOString();
+      const job = dbGet("SELECT * FROM ai_ad_jobs WHERE podcast_id = ? AND guid = ? ORDER BY CASE WHEN status IN ('done', 'published') THEN 0 ELSE 1 END, id DESC LIMIT 1", [podcastId, source.guid]);
+      const existing = dbGet('SELECT id FROM episodes WHERE podcast_id = ? AND guid = ?', [podcastId, source.guid]);
+      if (job && job.kind === 'publish' && job.status !== 'published') continue;
+      if (!job && !existing && selected) {
+        dbRun(`INSERT INTO ai_ad_jobs (podcast_id, guid, episode_json, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?)`, [podcastId, source.guid, JSON.stringify(source), now, now]);
+        continue;
+      }
+      // Keep the published media timeline immutable across feed refreshes (also when selection is disabled).
+      const ep: FeedEpisode = job?.artifact_json ? { ...source, ...JSON.parse(job.artifact_json) } : source;
       const result = insert.run(
         podcastId,
         ep.guid,

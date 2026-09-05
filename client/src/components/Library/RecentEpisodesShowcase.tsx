@@ -8,6 +8,7 @@ import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
 import { Episode } from '../../types/episode';
 import { formatDuration, formatRelativeDate, getProgress } from '../../utils/formatting';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
+import { isAdFree } from '../../utils/adBlocker';
 import ProgressiveImage from '../Common/ProgressiveImage';
 import EpisodeDescriptionModal from './EpisodeDescriptionModal';
 import ListenLaterToggleButton from './ListenLaterToggleButton';
@@ -371,6 +372,9 @@ export default function RecentEpisodesShowcase() {
                                         ) : (
                                             <div className="recent-showcase-image recent-showcase-image-placeholder" />
                                         )}
+                                        {isAdFree(episode) && (
+                                            <span className="recent-showcase-noad-banner">No Ads</span>
+                                        )}
                                         <span className="recent-showcase-duration">{formatDuration(duration)}</span>
 
                                         {displayProgress > 0 && (
@@ -442,6 +446,12 @@ export default function RecentEpisodesShowcase() {
                                         <span className="meta-item flex-center">
                                             <Clock size={12} /> {formatDuration(duration)}
                                         </span>
+                                        {isAdFree(episode) && (
+                                            <>
+                                                <span className="meta-dot">•</span>
+                                                <span className="noad-badge">No Ads</span>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </article>

@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import express, { Router, Request, Response } from 'express';
 import { dbGet, dbRun } from '../db/database';
 import {
     defaultClientName,
@@ -16,40 +16,22 @@ import {
     setDefaultPlaybackRate,
 } from '../services/playbackSettings';
 import {
-    debugAiAdSkippingEpisode,
     getProcessedAudioPath,
-    processAiAdSkippingEpisode,
     testAiAdSkippingConnection,
+    getJingleInfo,
+    getJinglePath,
+    saveJingleAudio,
+    removeJingleAudio,
 } from '../services/aiAdSkipping';
+import { AI_AD_SKIPPING_SETTINGS_KEY, getAiAdSkippingSettings, normalizeAiAdSkippingSettings, validateAiSettings } from '../services/aiAdSettings';
+import { getAiAdJob, getAiAdJobForEpisode, listAiAdJobs, queueDebugEpisode, retryAiAdJob } from '../services/aiAdJobs';
 
 const router = Router();
 
 const DEFAULT_ACCENT_COLOR = '#dc2626';
 const DEFAULT_APP_LANGUAGE = 'de';
 const MAX_DEVICE_NAME_LENGTH = 60;
-const AI_AD_SKIPPING_SETTINGS_KEY = 'ai_ad_skipping_settings';
-
 type AppLanguage = 'de' | 'en';
-
-type AiAdSkippingSettings = {
-    transcriptionBaseUrl: string;
-    transcriptionApiKey: string;
-    transcriptionModel: string;
-    llmBaseUrl: string;
-    llmApiKey: string;
-    llmModel: string;
-    podcastIds: number[];
-};
-
-const DEFAULT_AI_AD_SKIPPING_SETTINGS: AiAdSkippingSettings = {
-    transcriptionBaseUrl: '',
-    transcriptionApiKey: '',
-    transcriptionModel: '',
-    llmBaseUrl: '',
-    llmApiKey: '',
-    llmModel: '',
-    podcastIds: [],
-};
 
 function normalizeHexColor(value: string): string | null {
     const trimmed = value.trim();
@@ -71,52 +53,6 @@ function normalizeAppLanguage(value: unknown): AppLanguage | null {
 
     const normalized = value.trim().toLowerCase();
     return normalized === 'de' || normalized === 'en' ? normalized : null;
-}
-
-function normalizeStringSetting(value: unknown): string {
-    return typeof value === 'string' ? value.trim() : '';
-}
-
-function normalizePodcastIds(value: unknown): number[] {
-    if (!Array.isArray(value)) {
-        return [];
-    }
-
-    return [...new Set(
-        value
-            .map((item) => Number(item))
-            .filter((item) => Number.isInteger(item) && item > 0)
-    )].sort((a, b) => a - b);
-}
-
-function normalizeAiAdSkippingSettings(value: unknown): AiAdSkippingSettings {
-    if (!value || typeof value !== 'object') {
-        return DEFAULT_AI_AD_SKIPPING_SETTINGS;
-    }
-
-    const settings = value as Partial<AiAdSkippingSettings>;
-    return {
-        transcriptionBaseUrl: normalizeStringSetting(settings.transcriptionBaseUrl),
-        transcriptionApiKey: normalizeStringSetting(settings.transcriptionApiKey),
-        transcriptionModel: normalizeStringSetting(settings.transcriptionModel),
-        llmBaseUrl: normalizeStringSetting(settings.llmBaseUrl),
-        llmApiKey: normalizeStringSetting(settings.llmApiKey),
-        llmModel: normalizeStringSetting(settings.llmModel),
-        podcastIds: normalizePodcastIds(settings.podcastIds),
-    };
-}
-
-function getAiAdSkippingSettings(): AiAdSkippingSettings {
-    const stored = dbGet('SELECT value FROM settings WHERE key = ?', [AI_AD_SKIPPING_SETTINGS_KEY]);
-    if (!stored?.value) {
-        return DEFAULT_AI_AD_SKIPPING_SETTINGS;
-    }
-
-    try {
-        return normalizeAiAdSkippingSettings(JSON.parse(stored.value));
-    } catch {
-        return DEFAULT_AI_AD_SKIPPING_SETTINGS;
-    }
 }
 
 router.get('/appearance', (_req: Request, res: Response) => {
@@ -245,7 +181,8 @@ router.get('/ai-ad-skipping', (_req: Request, res: Response) => {
 
 router.put('/ai-ad-skipping', (req: Request, res: Response) => {
     try {
-        const settings = normalizeAiAdSkippingSettings(req.body);
+        const settings = normalizeAiAdSkippingSettings({ ...getAiAdSkippingSettings(), ...req.body });
+        if (settings.podcastIds.length) validateAiSettings(settings, true);
         dbRun(
             'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
             [AI_AD_SKIPPING_SETTINGS_KEY, JSON.stringify(settings)]
@@ -253,14 +190,53 @@ router.put('/ai-ad-skipping', (req: Request, res: Response) => {
 
         res.json(settings);
     } catch (error) {
-        console.error('Failed to update AI ad skipping settings:', error);
-        res.status(500).json({ error: 'Failed to update AI ad skipping settings' });
+        handleAiAdSkippingError(error, res, 'Failed to update AI ad skipping settings');
+    }
+});
+
+router.get('/ai-ad-skipping/jingle', (_req: Request, res: Response) => {
+    res.json(getJingleInfo());
+});
+
+router.get('/ai-ad-skipping/jingle/audio', (_req: Request, res: Response) => {
+    const filePath = getJinglePath();
+    if (!filePath) {
+        return res.status(404).json({ error: 'Kein Hinweiston hinterlegt.' });
+    }
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(filePath);
+});
+
+router.post('/ai-ad-skipping/jingle', express.raw({ type: '*/*', limit: '25mb' }), async (req: Request, res: Response) => {
+    try {
+        const buffer = req.body as Buffer;
+        if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+            return res.status(400).json({ error: 'Keine Audiodatei empfangen.' });
+        }
+        const fileNameHeader = req.headers['x-file-name'];
+        const fileName = typeof fileNameHeader === 'string' ? decodeURIComponent(fileNameHeader) : 'jingle.mp3';
+        const result = await saveJingleAudio(buffer, fileName);
+        res.json({ success: true, ...result });
+    } catch (error) {
+        handleAiAdSkippingError(error, res, 'Fehler beim Hochladen des Hinweistons');
+    }
+});
+
+router.delete('/ai-ad-skipping/jingle', async (_req: Request, res: Response) => {
+    try {
+        await removeJingleAudio();
+        res.json({ success: true, exists: false });
+    } catch (error) {
+        handleAiAdSkippingError(error, res, 'Fehler beim Löschen des Hinweistons');
     }
 });
 
 router.get('/ai-ad-skipping/audio/:fileName', (req: Request, res: Response) => {
     const filePath = getProcessedAudioPath(req.params.fileName);
-    if (!filePath) {
+    const suffix = `%/api/settings/ai-ad-skipping/audio/${req.params.fileName}`;
+    const published = filePath && dbGet('SELECT id FROM episodes WHERE audio_url LIKE ? LIMIT 1', [suffix]);
+    const preview = filePath && dbGet("SELECT id FROM ai_ad_jobs WHERE kind = 'debug' AND status = 'done' AND json_extract(artifact_json, '$.audioUrl') LIKE ? LIMIT 1", [suffix]);
+    if (!filePath || (!published && !preview)) {
         return res.status(404).json({ error: 'Audio file not found' });
     }
 
@@ -275,10 +251,7 @@ router.post('/ai-ad-skipping/test-connection', async (req: Request, res: Respons
     try {
         const stored = getAiAdSkippingSettings();
         const incoming = req.body && typeof req.body === 'object' ? req.body : {};
-        const mergedSettings = {
-            ...stored,
-            ...incoming,
-        };
+        const mergedSettings = normalizeAiAdSkippingSettings({ ...stored, ...incoming });
 
         const result = await testAiAdSkippingConnection(mergedSettings);
         res.json(result);
@@ -294,33 +267,41 @@ router.post('/ai-ad-skipping/debug-episode', async (req: Request, res: Response)
             return res.status(404).json({ error: 'Episode not found' });
         }
 
-        const result = await debugAiAdSkippingEpisode(getAiAdSkippingSettings(), episode);
-        res.json(result);
+        const jobId = queueDebugEpisode(episode.id);
+        res.status(202).json({ jobId });
     } catch (error) {
         handleAiAdSkippingError(error, res, 'Failed to debug AI ad skipping episode');
     }
 });
 
-router.post('/ai-ad-skipping/process-episode', async (req: Request, res: Response) => {
-    try {
-        const episode = getEpisodeForAiAdSkipping(req.body);
-        if (!episode) {
-            return res.status(404).json({ error: 'Episode not found' });
-        }
+// Never change a published episode's timeline: clients may already have downloaded it.
+router.post('/ai-ad-skipping/process-episode', (_req: Request, res: Response) => {
+    res.status(409).json({ error: 'Werbeschnitt erfolgt jetzt automatisch vor der Veröffentlichung neuer Folgen. Bereits veröffentlichte Folgen bleiben unverändert.' });
+});
 
-        const publicBaseUrl = `${req.protocol}://${req.get('host')}`;
-        const result = await processAiAdSkippingEpisode(getAiAdSkippingSettings(), episode, publicBaseUrl);
-        if (result.replaced && result.processedAudioUrl) {
-            dbRun(
-                'UPDATE episodes SET audio_url = ?, updated_at = ? WHERE id = ?',
-                [result.processedAudioUrl, new Date().toISOString(), episode.id]
-            );
-        }
+router.get('/ai-ad-skipping/jobs', (_req: Request, res: Response) => {
+    res.json(listAiAdJobs());
+});
 
-        res.json(result);
-    } catch (error) {
-        handleAiAdSkippingError(error, res, 'Failed to process AI ad skipping episode');
-    }
+router.get('/ai-ad-skipping/episodes/:episodeId/job', (req: Request, res: Response) => {
+    const episodeId = Number(req.params.episodeId);
+    if (Number.isNaN(episodeId)) return res.status(400).json({ error: 'Ungültige Episoden-ID.' });
+    const job = getAiAdJobForEpisode(episodeId);
+    if (!job) return res.status(404).json({ error: 'Kein Auftrag für diese Episode gefunden.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(job);
+});
+
+router.get('/ai-ad-skipping/jobs/:id', (req: Request, res: Response) => {
+    const job = getAiAdJob(Number(req.params.id));
+    if (!job) return res.status(404).json({ error: 'Auftrag nicht gefunden.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(job);
+});
+
+router.post('/ai-ad-skipping/jobs/:id/retry', (req: Request, res: Response) => {
+    if (!retryAiAdJob(Number(req.params.id))) return res.status(409).json({ error: 'Nur fehlgeschlagene Aufträge können erneut gestartet werden.' });
+    res.status(202).json({ jobId: Number(req.params.id) });
 });
 
 router.get('/device-name', (req: Request, res: Response) => {
@@ -412,7 +393,7 @@ function handleAiAdSkippingError(error: unknown, res: Response, fallbackMessage:
         return res.status(400).json({ error: error.message });
     }
 
-    if (error instanceof Error && error.message.startsWith('Missing AI ad skipping settings')) {
+    if (error instanceof Error && (error.message.startsWith('Missing AI ad skipping settings') || error.message.startsWith('Parallel workers:'))) {
         return res.status(400).json({ error: error.message });
     }
 

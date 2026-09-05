@@ -5,6 +5,7 @@ import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
 import { formatDuration, formatRelativeDate, formatTimeLeft, getProgress } from '../../utils/formatting';
 import { getOptimizedImageUrl } from '../../utils/image';
+import { isAdFree } from '../../utils/adBlocker';
 import ProgressiveImage from '../Common/ProgressiveImage';
 
 interface EpisodeRowProps {
@@ -104,6 +105,12 @@ const EpisodeRow = memo(function EpisodeRow({
                             ? formatTimeLeft(episode.current_time, duration, locale)
                             : formatDuration(duration)}
                     </span>
+                    {isAdFree(episode) && (
+                        <>
+                            <span className="meta-dot">•</span>
+                            <span className="noad-badge">No Ads</span>
+                        </>
+                    )}
                     {episode.completed && (
                         <>
                             <span className="meta-dot">•</span>

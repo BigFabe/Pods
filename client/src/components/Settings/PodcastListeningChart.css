@@ -1,0 +1,287 @@
+/* ─── Podcast Listening Statistics Chart ─── */
+
+.podcast-listening-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.25rem;
+    background: var(--color-bg-card);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    margin-top: 1rem;
+}
+
+.podcast-listening-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.podcast-listening-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.podcast-listening-title-icon {
+    color: var(--color-accent);
+    flex-shrink: 0;
+}
+
+.podcast-listening-title-group h4 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.podcast-listening-summary-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--surface-border);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+}
+
+.podcast-listening-summary-banner strong {
+    color: var(--color-text-primary);
+    font-weight: 700;
+}
+
+.podcast-listening-summary-highlight {
+    color: var(--color-accent) !important;
+}
+
+/* Layout: Donut + Ranking */
+
+.podcast-listening-body {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 2rem;
+    align-items: center;
+}
+
+.podcast-listening-chart-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    user-select: none;
+}
+
+.podcast-listening-donut-svg {
+    width: 220px;
+    height: 220px;
+    overflow: visible;
+}
+
+.podcast-listening-slice {
+    cursor: pointer;
+    transition: opacity var(--transition-fast), filter var(--transition-fast);
+}
+
+.podcast-listening-slice:hover,
+.podcast-listening-slice.is-active {
+    opacity: 1;
+    filter: brightness(1.15) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.4));
+}
+
+.podcast-listening-donut-svg.has-selection .podcast-listening-slice:not(.is-active) {
+    opacity: 0.35;
+}
+
+.podcast-listening-center-text {
+    pointer-events: none;
+    text-anchor: middle;
+}
+
+.podcast-listening-center-value {
+    font-size: 1.35rem;
+    font-weight: 800;
+    fill: var(--color-text-primary);
+    font-family: inherit;
+}
+
+.podcast-listening-center-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    fill: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-family: inherit;
+}
+
+/* Ranking List */
+
+.podcast-listening-ranking-wrap {
+    max-height: 380px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.podcast-listening-ranking-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.podcast-listening-ranking-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--surface-border);
+    cursor: pointer;
+    transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.podcast-listening-ranking-item:hover,
+.podcast-listening-ranking-item.is-active {
+    background: var(--color-bg-hover);
+    border-color: var(--color-accent);
+}
+
+.podcast-listening-ranking-item:hover .podcast-listening-podcast-title,
+.podcast-listening-ranking-item.is-active .podcast-listening-podcast-title {
+    color: var(--color-accent);
+}
+
+.podcast-listening-ranking-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.podcast-listening-ranking-left {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.podcast-listening-color-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+}
+
+.podcast-listening-podcast-thumb {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--color-bg-tertiary);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.podcast-listening-podcast-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.podcast-listening-podcast-title {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.podcast-listening-podcast-episodes {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+}
+
+.podcast-listening-ranking-right {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-shrink: 0;
+}
+
+.podcast-listening-duration-text {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.podcast-listening-percent-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 42px;
+    padding: 0.15rem 0.4rem;
+    border-radius: var(--radius-full);
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--color-bg-tertiary);
+    border: 1px solid var(--surface-border);
+    color: var(--color-text-secondary);
+}
+
+.podcast-listening-progress-track {
+    width: 100%;
+    height: 4px;
+    background: var(--color-bg-tertiary);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.podcast-listening-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width var(--transition-base);
+}
+
+/* Empty & Loading */
+
+.podcast-listening-empty,
+.podcast-listening-loading {
+    padding: 2.5rem 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.podcast-listening-empty p {
+    margin: 0.5rem 0 0;
+    font-size: 0.88rem;
+    color: var(--color-text-muted);
+    max-width: 42ch;
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+    .podcast-listening-body {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+    }
+
+    .podcast-listening-chart-wrap {
+        padding: 0.5rem 0;
+    }
+}

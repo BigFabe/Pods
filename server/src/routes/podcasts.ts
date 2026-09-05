@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { dbRun, dbGet, dbAll, dbInsertEpisodesBatch } from '../db/database';
 import { parsePodcastFeed } from '../services/feedParser';
+import { discardAiAdJob } from '../services/aiAdJobs';
 import { refreshAllPodcasts, refreshPodcastById } from '../services/podcastRefresher';
 import {
     getProcessedSyncMutation,
@@ -14,8 +15,15 @@ import { openLiveSyncStream, publishLiveSyncMutation } from '../services/liveSyn
 import { deleteEpisodesByIds, upsertEpisodesByPodcastId } from '../services/episodeSearch';
 import { getArtwork } from '../services/artworkProxy';
 import { getMemoryUsageSnapshot, logError, logInfo } from '../services/serverLogger';
+import { AI_AD_SKIPPING_SETTINGS_KEY, getAiAdSkippingSettings, normalizeAiAdSkippingSettings } from '../services/aiAdSettings';
 
 const router = Router();
+
+const IS_AD_FREE_EXPR = `CASE WHEN EXISTS (
+    SELECT 1 FROM ai_ad_jobs j 
+    WHERE (j.episode_id = e.id OR (j.podcast_id = e.podcast_id AND j.guid = e.guid))
+      AND j.status IN ('done', 'published')
+) OR e.audio_url LIKE '%/api/settings/ai-ad-skipping/audio/%' THEN 1 ELSE 0 END AS is_ad_free`;
 
 type ItunesPodcastResult = {
     collectionName?: string;
@@ -233,9 +241,17 @@ router.get('/artwork', async (req: Request, res: Response) => {
 router.get('/', (req: Request, res: Response) => {
     try {
         const podcasts = dbAll(`
-      SELECT * FROM podcasts
-      ORDER BY last_updated DESC
-    `);
+            SELECT p.*,
+                   COALESCE(e.episode_count, 0) AS episode_count,
+                   e.latest_episode_pub_date
+            FROM podcasts p
+            LEFT JOIN (
+                SELECT podcast_id, COUNT(*) AS episode_count, MAX(pub_date) AS latest_episode_pub_date
+                FROM episodes
+                GROUP BY podcast_id
+            ) e ON e.podcast_id = p.id
+            ORDER BY p.last_updated DESC
+        `);
         res.json(podcasts);
     } catch (error) {
         console.error('Error fetching podcasts:', error);
@@ -253,7 +269,8 @@ router.get('/recent', (req: Request, res: Response) => {
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
                    prog.current_time, prog.duration as progress_duration, prog.completed,
-                   ll.added_at as listen_later_added
+                   ll.added_at as listen_later_added,
+                   ${IS_AD_FREE_EXPR}
             FROM episodes e
             JOIN podcasts p ON e.podcast_id = p.id
             LEFT JOIN progress prog ON e.id = prog.episode_id
@@ -277,7 +294,8 @@ router.get('/continue-listening', (req: Request, res: Response) => {
 
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
-                   prog.current_time, prog.duration as progress_duration, prog.completed
+                   prog.current_time, prog.duration as progress_duration, prog.completed,
+                   ${IS_AD_FREE_EXPR}
             FROM episodes e
             JOIN podcasts p ON e.podcast_id = p.id
             JOIN progress prog ON e.id = prog.episode_id
@@ -300,7 +318,8 @@ router.get('/completed', (req: Request, res: Response) => {
 
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
-                   prog.current_time, prog.duration as progress_duration, prog.completed
+                   prog.current_time, prog.duration as progress_duration, prog.completed,
+                   ${IS_AD_FREE_EXPR}
             FROM episodes e
             JOIN podcasts p ON e.podcast_id = p.id
             JOIN progress prog ON e.id = prog.episode_id
@@ -687,7 +706,8 @@ router.get('/listen-later', (req: Request, res: Response) => {
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
                    prog.current_time, prog.duration as progress_duration, prog.completed,
-                   ll.added_at as listen_later_added
+                   ll.added_at as listen_later_added,
+                   ${IS_AD_FREE_EXPR}
             FROM listen_later ll
             JOIN episodes e ON ll.episode_id = e.id
             JOIN podcasts p ON e.podcast_id = p.id
@@ -1139,12 +1159,17 @@ router.post('/subscribe', (req: Request, res: Response) => {
 router.get('/:podcastId', (req: Request, res: Response) => {
     try {
         const { podcastId } = req.params;
-        const podcast = dbGet('SELECT * FROM podcasts WHERE id = ?', [podcastId]);
+        const numericPodcastId = Number(podcastId);
+        const podcast = dbGet('SELECT * FROM podcasts WHERE id = ?', [numericPodcastId]);
 
         if (!podcast) {
             return res.status(404).json({ error: 'Podcast not found' });
         }
-        res.json(podcast);
+        const aiSettings = getAiAdSkippingSettings();
+        res.json({
+            ...podcast,
+            auto_ad_skipping: aiSettings.podcastIds.includes(numericPodcastId)
+        });
     } catch (error) {
         console.error('Error fetching podcast:', error);
         res.status(500).json({ error: 'Failed to fetch podcast' });
@@ -1156,7 +1181,7 @@ router.patch('/:podcastId', (req: Request, res: Response) => {
     try {
         const { podcastId } = req.params;
         const numericPodcastId = Number(podcastId);
-        const { auto_add_listen_later } = req.body;
+        const { auto_add_listen_later, auto_ad_skipping } = req.body;
 
         const podcast = dbGet('SELECT * FROM podcasts WHERE id = ?', [numericPodcastId]);
         if (!podcast) {
@@ -1172,8 +1197,25 @@ router.patch('/:podcastId', (req: Request, res: Response) => {
             );
         }
 
+        if (auto_ad_skipping !== undefined) {
+            const aiSettings = getAiAdSkippingSettings();
+            const shouldEnable = Boolean(auto_ad_skipping);
+            const nextIds = shouldEnable
+                ? [...new Set([...aiSettings.podcastIds, numericPodcastId])].sort((a, b) => a - b)
+                : aiSettings.podcastIds.filter(id => id !== numericPodcastId);
+            const updatedSettings = normalizeAiAdSkippingSettings({ ...aiSettings, podcastIds: nextIds });
+            dbRun(
+                'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+                [AI_AD_SKIPPING_SETTINGS_KEY, JSON.stringify(updatedSettings)]
+            );
+        }
+
         const updated = dbGet('SELECT * FROM podcasts WHERE id = ?', [numericPodcastId]);
-        res.json(updated);
+        const aiSettings = getAiAdSkippingSettings();
+        res.json({
+            ...updated,
+            auto_ad_skipping: aiSettings.podcastIds.includes(numericPodcastId)
+        });
     } catch (error) {
         console.error('Error updating podcast:', error);
         res.status(500).json({ error: 'Failed to update podcast' });
@@ -1202,6 +1244,8 @@ router.delete('/:podcastId', async (req: Request, res: Response) => {
             dbRun(`DELETE FROM listening_activity_events WHERE episode_id IN (${placeholders})`, episodeIds);
         }
 
+        const jobs = dbAll('SELECT id FROM ai_ad_jobs WHERE podcast_id = ?', [podcastId]);
+        for (const job of jobs) discardAiAdJob(job.id);
         // Delete all episodes for this podcast
         dbRun('DELETE FROM episodes WHERE podcast_id = ?', [podcastId]);
         // Delete the podcast itself
@@ -1226,7 +1270,8 @@ router.get('/:podcastId/episodes', (req: Request, res: Response) => {
     try {
         const { podcastId } = req.params;
         const episodes = dbAll(`
-      SELECT e.*, p.current_time, p.duration as progress_duration, p.completed
+      SELECT e.*, p.current_time, p.duration as progress_duration, p.completed,
+             ${IS_AD_FREE_EXPR}
       FROM episodes e
       LEFT JOIN progress p ON e.id = p.episode_id
       WHERE e.podcast_id = ?
