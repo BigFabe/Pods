@@ -26,7 +26,7 @@
     <string name="setup_welcome">Willkommen bei Podsi</string>
     <string name="setup_copy">Gib die URL deines Podcast-Servers ein, um loszulegen.</string>
     <string name="setup_server_url">Server-URL</string>
-    <string name="setup_server_placeholder">http://192.168.1.100:3001</string>
+    <string name="setup_server_placeholder">https://…</string>
     <string name="setup_get_started">Los geht’s</string>
     <string name="setup_syncing">Synchronisiere…</string>
     <string name="setup_first_sync_hint">Die erste Synchronisierung kann deutlich länger dauern als sonst. Bitte lass die App geöffnet.</string>
