@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.home
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -8,6 +9,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
@@ -27,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -152,7 +155,8 @@ fun HomeScreen(
             }
         }
     ) {
-        Scaffold(
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
             topBar = {
                 TopAppBar(
                     title = { Text(stringResource(R.string.home_title)) },
@@ -400,7 +404,31 @@ fun HomeScreen(
             }
             }
         }
-    }
+        }
+
+            if (drawerState.isClosed) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(36.dp)
+                        .align(Alignment.CenterStart)
+                        .systemGestureExclusion()
+                        .pointerInput(Unit) {
+                            var totalDrag = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { totalDrag = 0f },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    totalDrag += dragAmount
+                                    if (totalDrag > 10f) {
+                                        change.consume()
+                                        scope.launch { drawerState.open() }
+                                    }
+                                }
+                            )
+                        }
+                )
+            }
+        }
     }
 }
 

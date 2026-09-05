@@ -20,6 +20,9 @@ data class SetupUiState(
     val serverUrl: String = "",
     val isLoading: Boolean = false,
     val loadingMessage: String? = null,
+    val progressFraction: Float? = null,
+    val progressText: String? = null,
+    val etaText: String? = null,
     val error: String? = null
 )
 
@@ -64,7 +67,31 @@ class SetupViewModel @Inject constructor(
                 runCatching { languageSettingsRepository.refreshAppLanguage() }
                 // The repository recognizes the initial cursor and performs a paginated
                 // bootstrap instead of loading the entire server snapshot into memory.
-                podcastRepository.syncFromServer(forceFullSync = false)
+                podcastRepository.syncFromServer(forceFullSync = false) { current, total, etaSeconds ->
+                    val fraction = if (total > 0) (current.toFloat() / total).coerceIn(0f, 1f) else null
+                    val eta = when {
+                        etaSeconds == null -> null
+                        etaSeconds <= 0 -> "Fast fertig…"
+                        etaSeconds >= 60 -> {
+                            val m = etaSeconds / 60
+                            val s = etaSeconds % 60
+                            "Noch ca. ${m}m ${s}s"
+                        }
+                        else -> "Noch ca. ${etaSeconds}s"
+                    }
+                    val currentFormatted = java.text.NumberFormat.getIntegerInstance().format(current)
+                    val totalFormatted = java.text.NumberFormat.getIntegerInstance().format(total)
+                    val progText = if (total > 0) "$currentFormatted von $totalFormatted Folgen" else "$currentFormatted Folgen"
+
+                    _uiState.update {
+                        it.copy(
+                            progressFraction = fraction,
+                            progressText = progText,
+                            etaText = eta,
+                            loadingMessage = context.getString(R.string.setup_loading_initial_sync)
+                        )
+                    }
+                }
                 settingsRepository.setSetupCompleted(true)
                 onComplete()
             } catch (e: Exception) {

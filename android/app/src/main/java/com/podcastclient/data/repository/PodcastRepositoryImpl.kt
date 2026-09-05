@@ -170,7 +170,10 @@ class PodcastRepositoryImpl @Inject constructor(
     override fun isInListenLater(episodeId: Int): Flow<Boolean> =
         listenLaterDao.observeStatus(episodeId)
 
-    override suspend fun syncFromServer(forceFullSync: Boolean) = syncMutex.withLock {
+    override suspend fun syncFromServer(
+        forceFullSync: Boolean,
+        onProgress: ((current: Int, total: Int, etaSeconds: Int?) -> Unit)?
+    ) = syncMutex.withLock {
         val needsEpisodeCacheRepair =
             settingsRepository.getEpisodeCacheVersion() < CURRENT_EPISODE_CACHE_VERSION
         val rebuildEpisodeCache = forceFullSync || needsEpisodeCacheRepair
@@ -184,18 +187,23 @@ class PodcastRepositoryImpl @Inject constructor(
         }
 
         applyDeltaSync(
-            since = if (rebuildEpisodeCache) INITIAL_SYNC_CURSOR else settingsRepository.getSyncCursor()
+            since = if (rebuildEpisodeCache) INITIAL_SYNC_CURSOR else settingsRepository.getSyncCursor(),
+            onProgress = onProgress
         )
         syncManager.markSynced()
     }
 
-    private suspend fun applyDeltaSync(since: String) {
+    private suspend fun applyDeltaSync(
+        since: String,
+        onProgress: ((current: Int, total: Int, etaSeconds: Int?) -> Unit)? = null
+    ) {
         var offset = 0
         var afterId: Int? = 0
         var until: String? = null
         var lastTimestamp: String
         var syncedEpisodeRows = 0
         var expectedEpisodeRows = 0
+        val startTime = System.currentTimeMillis()
 
         // Podcast rows from older server versions may not have a usable last_updated value
         // and are therefore invisible to a timestamp delta. Fetch the small podcast list
@@ -236,6 +244,18 @@ class PodcastRepositoryImpl @Inject constructor(
                     episodeDao.deleteById(it.id)
                 }
             }
+
+            val total = if (expectedEpisodeRows > 0) expectedEpisodeRows else syncedEpisodeRows
+            val elapsedMs = System.currentTimeMillis() - startTime
+            val etaSeconds = if (syncedEpisodeRows > 0 && total > syncedEpisodeRows && elapsedMs > 800) {
+                val rate = syncedEpisodeRows.toDouble() / (elapsedMs / 1000.0)
+                val remaining = total - syncedEpisodeRows
+                (remaining / rate).toInt().coerceAtLeast(1)
+            } else if (syncedEpisodeRows >= total && total > 0) {
+                0
+            } else null
+
+            onProgress?.invoke(syncedEpisodeRows, total, etaSeconds)
 
             if (!page.episodes.hasMore || page.episodes.nextOffset == null) break
             check(page.episodes.nextOffset > offset) { "Server returned a non-advancing episode cursor" }

@@ -28,5 +28,8 @@ interface PodcastRepository {
     suspend fun addToListenLater(episodeId: Int)
     suspend fun removeFromListenLater(episodeId: Int)
     fun isInListenLater(episodeId: Int): Flow<Boolean>
-    suspend fun syncFromServer(forceFullSync: Boolean = false)
+    suspend fun syncFromServer(
+        forceFullSync: Boolean = false,
+        onProgress: ((current: Int, total: Int, etaSeconds: Int?) -> Unit)? = null
+    )
 }
