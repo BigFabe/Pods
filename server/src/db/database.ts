@@ -66,43 +66,6 @@ export function initDatabase() {
     )
   `);
 
-  // Add columns to existing episodes table if they don't exist (migrations)
-  try {
-    dbRun(`ALTER TABLE podcasts ADD COLUMN auto_add_listen_later INTEGER DEFAULT 0`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE episodes ADD COLUMN image_url TEXT`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE episodes ADD COLUMN chapters_json TEXT`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE episodes ADD COLUMN file_size_bytes INTEGER`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE episodes ADD COLUMN created_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE episodes ADD COLUMN updated_at DATETIME DEFAULT (STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE progress ADD COLUMN last_client_updated_at DATETIME`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE progress ADD COLUMN source_device_id TEXT`);
-  } catch (e) { }
-
-  try {
-    dbRun(`ALTER TABLE progress ADD COLUMN source_session_id TEXT`);
-  } catch (e) { }
-
   dbRun(`
     CREATE TABLE IF NOT EXISTS progress (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -206,6 +169,30 @@ export function initDatabase() {
   )`);
   dbRun('CREATE INDEX IF NOT EXISTS idx_ai_ad_jobs_status ON ai_ad_jobs(status, id)');
 
+  // SQLite cannot ADD a nonconstant default to a populated table. Add nullable
+  // timestamps, then backfill below; never swallow unrelated migration errors.
+  const additions: Record<string, Record<string, string>> = {
+    podcasts: { auto_add_listen_later: 'INTEGER DEFAULT 0' },
+    episodes: { image_url: 'TEXT', chapters_json: 'TEXT', file_size_bytes: 'INTEGER', created_at: 'DATETIME', updated_at: 'DATETIME' },
+    progress: { last_client_updated_at: 'DATETIME', source_device_id: 'TEXT', source_session_id: 'TEXT' },
+  };
+  db.transaction(() => {
+    for (const [table, columns] of Object.entries(additions)) {
+      const existing = new Set(dbAll(`PRAGMA table_info(${table})`).map(row => row.name));
+      for (const [column, type] of Object.entries(columns)) {
+        if (!existing.has(column)) dbRun(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      }
+    }
+  })();
+
+  // Delta queries use julianday to support timestamps written by older clients.
+  // Plain text-column indexes cannot serve these expressions.
+  for (const [table, column] of [
+    ['podcasts', 'last_updated'], ['episodes', 'updated_at'], ['progress', 'last_updated'],
+    ['listen_later', 'added_at'], ['deleted_podcasts', 'deleted_at'], ['deleted_episodes', 'deleted_at'],
+    ['deleted_progress', 'deleted_at'], ['deleted_listen_later', 'deleted_at'],
+  ]) dbRun(`CREATE INDEX IF NOT EXISTS idx_${table}_sync_time ON ${table}(julianday(${column}))`);
+
   // Create indexes for performance
   dbRun(`CREATE INDEX IF NOT EXISTS idx_episodes_podcast_id ON episodes(podcast_id)`);
   dbRun(`CREATE INDEX IF NOT EXISTS idx_episodes_podcast_pub_date ON episodes(podcast_id, pub_date DESC)`);
@@ -283,8 +270,8 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: FeedEpisode[]
     } catch { /* Unconfigured podcasts are delivered normally. */ }
     for (const source of eps) {
       const now = new Date().toISOString();
-      const job = dbGet("SELECT * FROM ai_ad_jobs WHERE podcast_id = ? AND guid = ? ORDER BY CASE WHEN status IN ('done', 'published') THEN 0 ELSE 1 END, id DESC LIMIT 1", [podcastId, source.guid]);
-      const existing = dbGet('SELECT id FROM episodes WHERE podcast_id = ? AND guid = ?', [podcastId, source.guid]);
+      const job = dbGet("SELECT * FROM ai_ad_jobs WHERE podcast_id = ? AND guid = ? AND kind = 'publish' LIMIT 1", [podcastId, source.guid]);
+      const existing = dbGet('SELECT id, audio_url, duration, chapters_json, file_size_bytes FROM episodes WHERE podcast_id = ? AND guid = ?', [podcastId, source.guid]);
       if (job && job.kind === 'publish' && job.status !== 'published') continue;
       if (!job && !existing && selected) {
         dbRun(`INSERT INTO ai_ad_jobs (podcast_id, guid, episode_json, created_at, updated_at)
@@ -292,7 +279,10 @@ export function dbInsertEpisodesBatch(podcastId: number, episodes: FeedEpisode[]
         continue;
       }
       // Keep the published media timeline immutable across feed refreshes (also when selection is disabled).
-      const ep: FeedEpisode = job?.artifact_json ? { ...source, ...JSON.parse(job.artifact_json) } : source;
+      const publishedMedia = existing?.audio_url?.includes('/api/settings/ai-ad-skipping/audio/') ? {
+        audioUrl: existing.audio_url, duration: existing.duration, chaptersJson: existing.chapters_json, fileSizeBytes: existing.file_size_bytes,
+      } : job?.artifact_json ? JSON.parse(job.artifact_json) : null;
+      const ep: FeedEpisode = publishedMedia ? { ...source, ...publishedMedia } : source;
       const result = insert.run(
         podcastId,
         ep.guid,

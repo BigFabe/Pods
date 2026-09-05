@@ -1,5 +1,5 @@
 import express, { Router, Request, Response } from 'express';
-import { dbGet, dbRun } from '../db/database';
+import db, { dbGet, dbRun } from '../db/database';
 import {
     defaultClientName,
     deviceNameSettingKey,
@@ -146,17 +146,13 @@ router.put('/playback', (req: Request, res: Response) => {
             return res.status(400).json({ error: 'At least one playback setting is required' });
         }
 
-        const normalizedCompletionThresholdPercent = completionThresholdPercent === undefined
-            ? getCompletionThresholdPercent()
-            : setCompletionThresholdPercent(completionThresholdPercent);
-        const normalizedDefaultPlaybackRate = defaultPlaybackRate === undefined
-            ? getDefaultPlaybackRate()
-            : setDefaultPlaybackRate(defaultPlaybackRate);
-
-        res.json({
-            completionThresholdPercent: normalizedCompletionThresholdPercent,
-            defaultPlaybackRate: normalizedDefaultPlaybackRate,
-        });
+        const settings = db.transaction(() => ({
+            completionThresholdPercent: completionThresholdPercent === undefined
+                ? getCompletionThresholdPercent() : setCompletionThresholdPercent(completionThresholdPercent),
+            defaultPlaybackRate: defaultPlaybackRate === undefined
+                ? getDefaultPlaybackRate() : setDefaultPlaybackRate(defaultPlaybackRate),
+        }))();
+        res.json(settings);
     } catch (error) {
         if (
             error instanceof Error

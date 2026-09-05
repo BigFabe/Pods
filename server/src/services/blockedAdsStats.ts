@@ -21,7 +21,7 @@ export function getBlockedAdsStats(): BlockedAdsStatsResponse {
         SELECT j.id, j.podcast_id, j.episode_id, j.result_json, p.title as podcast_title, p.image_url as podcast_image_url
         FROM ai_ad_jobs j
         JOIN podcasts p ON p.id = j.podcast_id
-        WHERE j.status IN ('done', 'published') AND j.result_json IS NOT NULL
+        WHERE j.kind = 'publish' AND j.status = 'published' AND j.result_json IS NOT NULL
     `) as Array<{
         id: number;
         podcast_id: number;

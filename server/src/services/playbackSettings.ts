@@ -70,21 +70,10 @@ export function isCompletionThresholdReached(currentTime: unknown, duration: unk
 }
 
 export function normalizeCompletionThresholdPercent(value: unknown): number | null {
-    const numeric = typeof value === 'number' ? value : Number(value);
-    if (!Number.isFinite(numeric)) {
-        return null;
-    }
-
-    if (!Number.isInteger(numeric)) {
-        return null;
-    }
-
-    const clamped = Math.min(
-        MAX_COMPLETION_THRESHOLD_PERCENT,
-        Math.max(MIN_COMPLETION_THRESHOLD_PERCENT, numeric)
-    );
-
-    return clamped;
+    if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+    const numeric = Number(value);
+    return Number.isInteger(numeric) && numeric >= MIN_COMPLETION_THRESHOLD_PERCENT && numeric <= MAX_COMPLETION_THRESHOLD_PERCENT
+        ? numeric : null;
 }
 
 export function normalizePlaybackRate(value: unknown): number | null {

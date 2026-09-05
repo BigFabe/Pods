@@ -1,154 +1,95 @@
-import { promises as dns } from 'dns';
-import net from 'net';
+import dns from 'node:dns';
+import net from 'node:net';
+import { createWriteStream } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import ipaddr from 'ipaddr.js';
+import { Agent } from 'undici';
 
-const DEFAULT_MAX_REDIRECTS = 5;
+const DEFAULT_TIMEOUT_MS = 25_000;
 
-function isBlockedHostname(hostname: string): boolean {
-    const normalizedHostname = hostname.toLowerCase();
-    return normalizedHostname === 'localhost'
-        || normalizedHostname.endsWith('.local')
-        || normalizedHostname.endsWith('.internal');
+export function isPublicIpAddress(address: string): boolean {
+    try {
+        // process also normalizes IPv4-mapped IPv6, including hexadecimal notation.
+        return ipaddr.process(address).range() === 'unicast';
+    } catch {
+        return false;
+    }
 }
 
-function isPrivateIpv4(address: string): boolean {
-    const octets = address.split('.').map((part) => Number(part));
-    if (octets.length !== 4 || octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-        return true;
-    }
-
-    const [first, second] = octets;
-    return first === 0
-        || first === 10
-        || first === 127
-        || (first === 100 && second >= 64 && second <= 127)
-        || (first === 169 && second === 254)
-        || (first === 172 && second >= 16 && second <= 31)
-        || (first === 192 && second === 0)
-        || (first === 192 && second === 168)
-        || (first === 198 && (second === 18 || second === 19))
-        || first >= 224;
-}
-
-function isPrivateIpv6(address: string): boolean {
-    const normalizedAddress = address.toLowerCase().split('%')[0];
-    if (normalizedAddress === '::1' || normalizedAddress === '::') {
-        return true;
-    }
-    if (normalizedAddress.startsWith('fe80:') || normalizedAddress.startsWith('fc') || normalizedAddress.startsWith('fd')) {
-        return true;
-    }
-    if (normalizedAddress.startsWith('::ffff:')) {
-        return isPrivateIpv4(normalizedAddress.slice('::ffff:'.length));
-    }
-    return false;
-}
-
-function isPublicIpAddress(address: string): boolean {
-    if (net.isIPv4(address)) return !isPrivateIpv4(address);
-    if (net.isIPv6(address)) return !isPrivateIpv6(address);
-    return false;
-}
-
-const DNS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const dnsCache = new Map<string, { addresses: string[]; expiresAt: number }>();
-const inflightDns = new Map<string, Promise<string[]>>();
-const DEFAULT_TIMEOUT_MS = 25_000; // 25 seconds
-
-async function lookupCachedDns(hostname: string): Promise<string[]> {
-    const cached = dnsCache.get(hostname);
-    if (cached && cached.expiresAt > Date.now()) {
-        return cached.addresses;
-    }
-
-    const pending = inflightDns.get(hostname);
-    if (pending) {
-        return pending;
-    }
-
-    const queryPromise = (async () => {
-        try {
-            const addresses = await dns.resolve4(hostname);
-            dnsCache.set(hostname, { addresses, expiresAt: Date.now() + DNS_CACHE_TTL_MS });
-            return addresses;
-        } catch {
-            // Fallback to dns.lookup if resolve4 fails (e.g. IPv6-only or local DNS config)
-            try {
-                const res = await dns.lookup(hostname, { all: true });
-                const addresses = res.map(r => r.address);
-                dnsCache.set(hostname, { addresses, expiresAt: Date.now() + DNS_CACHE_TTL_MS });
-                return addresses;
-            } catch {
-                return [];
-            }
-        } finally {
-            inflightDns.delete(hostname);
-        }
-    })();
-
-    inflightDns.set(hostname, queryPromise);
-    return queryPromise;
-}
-
-async function assertPublicHttpUrl(url: URL): Promise<void> {
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        throw new Error('Unsupported remote URL protocol');
-    }
-    if (url.username || url.password) {
-        throw new Error('Remote URL credentials are not allowed');
-    }
-    if (isBlockedHostname(url.hostname)) {
+function assertHttpUrl(url: URL) {
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported remote URL protocol');
+    if (url.username || url.password) throw new Error('Remote URL credentials are not allowed');
+    const hostname = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+    if (hostname === 'localhost' || /\.(localhost|local|internal)$/.test(hostname)) {
         throw new Error('Blocked remote host');
     }
+    // Literal addresses bypass the connector's DNS lookup.
+    if (net.isIP(hostname) && !isPublicIpAddress(hostname)) throw new Error('Remote host resolves to a private address');
+}
 
-    if (net.isIP(url.hostname)) {
-        if (!isPublicIpAddress(url.hostname)) {
-            throw new Error('Remote host resolves to a private address');
+// Validate the very addresses used by the socket, not a separate DNS preflight.
+// Keep the system resolver (including Tailscale/split DNS) and normal TLS hostname verification.
+export const publicLookup: NonNullable<import('node:net').TcpNetConnectOpts['lookup']> = (hostname, options, callback) => {
+    dns.lookup(hostname, { all: true, verbatim: false }, (error, addresses) => {
+        if (error) return callback(error, [], 0);
+        if (!addresses.length || addresses.some(({ address }) => !isPublicIpAddress(address))) {
+            return callback(new Error('Remote host resolves to a private address'), [], 0);
         }
-        return;
-    }
+        if (options.all) callback(null, addresses);
+        else callback(null, addresses[0].address, addresses[0].family);
+    });
+};
 
-    const addresses = await lookupCachedDns(url.hostname);
-    if (addresses.length === 0 || addresses.some((address) => !isPublicIpAddress(address))) {
-        throw new Error('Remote host resolves to a private address');
+const publicAgent = new Agent({ connect: { lookup: publicLookup }, connections: 4 });
+
+export async function safeRemoteFetch(sourceUrl: string, init: RequestInit = {}, maxRedirects = 5): Promise<Response> {
+    let currentUrl = new URL(sourceUrl);
+    const signal = init.signal || AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const headers = new Headers(init.headers);
+    for (let redirects = 0; ; redirects++) {
+        assertHttpUrl(currentUrl);
+        // Node ships a separate undici-types version; its Dispatcher type is not nominally compatible.
+        const options: RequestInit = { ...init, headers, signal, redirect: 'manual', dispatcher: publicAgent as unknown as RequestInit['dispatcher'] };
+        const response = await fetch(currentUrl, options);
+        if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+        await response.body?.cancel();
+        if (redirects >= maxRedirects) throw new Error('Remote request exceeded redirect limit');
+        const location = response.headers.get('location');
+        if (!location) throw new Error('Remote redirect did not include a location');
+        const nextUrl = new URL(location, currentUrl);
+        if (nextUrl.origin !== currentUrl.origin) {
+            headers.delete('authorization');
+            headers.delete('cookie');
+            headers.delete('proxy-authorization');
+        }
+        currentUrl = nextUrl;
     }
 }
 
-export async function safeRemoteFetch(
-    sourceUrl: string,
-    init: RequestInit = {},
-    maxRedirects = DEFAULT_MAX_REDIRECTS
-): Promise<Response> {
-    let currentUrl = new URL(sourceUrl);
-    const signal = init.signal || AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
-
-    for (let redirectCount = 0; ; redirectCount += 1) {
-        await assertPublicHttpUrl(currentUrl);
-        const response = await fetch(currentUrl, { ...init, signal, redirect: 'manual' });
-        if (![301, 302, 303, 307, 308].includes(response.status)) {
-            return response;
-        }
-
-        response.body?.cancel().catch(() => undefined);
-        if (redirectCount >= maxRedirects) {
-            throw new Error('Remote request exceeded redirect limit');
-        }
-        const location = response.headers.get('location');
-        if (!location) {
-            throw new Error('Remote redirect did not include a location');
-        }
-        currentUrl = new URL(location, currentUrl);
+export async function streamResponseWithLimit(response: Response, file: string, maxBytes: number): Promise<void> {
+    if (Number(response.headers.get('content-length')) > maxBytes) {
+        await response.body?.cancel();
+        throw new Error('Remote response exceeds size limit');
     }
+    if (!response.body) throw new Error('Remote response body is empty');
+    let bytes = 0;
+    const limiter = new Transform({
+        transform(chunk, _encoding, callback) {
+            bytes += chunk.length;
+            callback(bytes > maxBytes ? new Error('Remote response exceeds size limit') : null, chunk);
+        },
+    });
+    await pipeline(Readable.fromWeb(response.body), limiter, createWriteStream(file));
 }
 
 export async function readResponseWithLimit(response: Response, maxBytes: number): Promise<ArrayBuffer> {
     const contentLength = Number(response.headers.get('content-length') || NaN);
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+        await response.body?.cancel();
         throw new Error(`Remote response exceeds size limit (${contentLength} bytes)`);
     }
-    if (!response.body) {
-        return new ArrayBuffer(0);
-    }
-
+    if (!response.body) return new ArrayBuffer(0);
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let totalBytes = 0;
@@ -166,7 +107,6 @@ export async function readResponseWithLimit(response: Response, maxBytes: number
     } finally {
         reader.releaseLock();
     }
-
     const result = new Uint8Array(totalBytes);
     let offset = 0;
     for (const chunk of chunks) {

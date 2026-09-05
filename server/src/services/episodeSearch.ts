@@ -328,7 +328,7 @@ async function configureEpisodeIndex(index: MeiliIndex) {
     await waitForTask(settingsTask.taskUid);
 }
 
-export async function ensureEpisodeSearchIndex(): Promise<MeiliIndex> {
+async function ensureEpisodeSearchIndex(): Promise<MeiliIndex> {
     if (!ensureEpisodeIndexPromise) {
         ensureEpisodeIndexPromise = (async () => {
             try {
@@ -434,6 +434,14 @@ export async function searchEpisodes(query: string, limit: number, offset: numbe
     const parsedQuery = parseSearchQuery(trimmedQuery);
     const positiveLiterals = dedupePositiveLiterals(parsedQuery.positiveLiterals);
     const cache = getEpisodeSearchCache();
+    if (parsedQuery.sortBy === 'listened') {
+        const timestamps = new Map(dbAll('SELECT episode_id, last_updated FROM progress')
+            .map(row => [row.episode_id, row.last_updated as string]));
+        for (const entry of cache) {
+            entry.listenedAt = timestamps.get(entry.id) ?? null;
+            entry.listenedAtTs = normalizeTimestamp(entry.listenedAt);
+        }
+    }
 
     const rankedMatches = cache
         .filter((entry) => matchesSearchExpression(parsedQuery.expression, entry.searchableTitle))

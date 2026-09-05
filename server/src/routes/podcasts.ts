@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { dbRun, dbGet, dbAll, dbInsertEpisodesBatch } from '../db/database';
+import db, { dbRun, dbGet, dbAll, dbInsertEpisodesBatch } from '../db/database';
+import { boundedInteger, positiveIdParam } from '../services/requestValidation';
 import { parsePodcastFeed } from '../services/feedParser';
 import { discardAiAdJob } from '../services/aiAdJobs';
 import { refreshAllPodcasts, refreshPodcastById } from '../services/podcastRefresher';
@@ -18,11 +19,13 @@ import { getMemoryUsageSnapshot, logError, logInfo } from '../services/serverLog
 import { AI_AD_SKIPPING_SETTINGS_KEY, getAiAdSkippingSettings, normalizeAiAdSkippingSettings } from '../services/aiAdSettings';
 
 const router = Router();
+router.param('episodeId', positiveIdParam);
+router.param('podcastId', positiveIdParam);
 
 const IS_AD_FREE_EXPR = `CASE WHEN EXISTS (
     SELECT 1 FROM ai_ad_jobs j 
     WHERE (j.episode_id = e.id OR (j.podcast_id = e.podcast_id AND j.guid = e.guid))
-      AND j.status IN ('done', 'published')
+      AND j.kind = 'publish' AND j.status = 'published'
 ) OR e.audio_url LIKE '%/api/settings/ai-ad-skipping/audio/%' THEN 1 ELSE 0 END AS is_ad_free`;
 
 type ItunesPodcastResult = {
@@ -130,9 +133,8 @@ function normalizeFeedUrl(value: string): string {
     try {
         const url = new URL(trimmedValue);
 
-        if (url.pathname !== '/' && url.pathname.endsWith('/')) {
-            url.pathname = url.pathname.slice(0, -1);
-        }
+        // A trailing slash may select a different feed; only normalize URL syntax.
+        url.hash = '';
 
         return url.toString();
     } catch {
@@ -238,7 +240,7 @@ router.get('/artwork', async (req: Request, res: Response) => {
 });
 
 // Get all podcasts
-router.get('/', (req: Request, res: Response) => {
+router.get('/', (_req: Request, res: Response) => {
     try {
         const podcasts = dbAll(`
             SELECT p.*,
@@ -262,9 +264,8 @@ router.get('/', (req: Request, res: Response) => {
 // Get recent episodes from all podcasts
 router.get('/recent', (req: Request, res: Response) => {
     try {
-        const limit = Number(req.query.limit) || 50;
-        const offset = Math.max(0, Number(req.query.offset) || 0);
-        const safeLimit = Math.min(limit, 500);
+        const offset = boundedInteger(req.query.offset, 0, Number.MAX_SAFE_INTEGER, 0);
+        const safeLimit = boundedInteger(req.query.limit, 50, 500);
 
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
@@ -289,8 +290,7 @@ router.get('/recent', (req: Request, res: Response) => {
 // Get episodes that are in progress (started but not completed)
 router.get('/continue-listening', (req: Request, res: Response) => {
     try {
-        const limit = Number(req.query.limit) || 10;
-        const safeLimit = Math.min(limit, 50);
+        const safeLimit = boundedInteger(req.query.limit, 10, 50);
 
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
@@ -313,8 +313,7 @@ router.get('/continue-listening', (req: Request, res: Response) => {
 // Get completed episodes (Fertig gehört)
 router.get('/completed', (req: Request, res: Response) => {
     try {
-        const limit = Number(req.query.limit) || 20;
-        const safeLimit = Math.min(limit, 100);
+        const safeLimit = boundedInteger(req.query.limit, 20, 100);
 
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
@@ -339,7 +338,7 @@ router.get('/sync/full', (req: Request, res: Response) => {
     try {
         const startedAt = Date.now();
         const memoryBefore = getMemoryUsageSnapshot();
-        const snapshotTimestamp = new Date().toISOString();
+        const snapshotTimestamp = new Date(Date.now() - 1).toISOString();
         const podcasts = dbAll('SELECT * FROM podcasts ORDER BY last_updated DESC');
 
         const episodes = dbAll(`
@@ -396,6 +395,11 @@ router.get('/sync', (req: Request, res: Response) => {
         const until = req.query.until as string | undefined;
         const episodeLimitRaw = Number(req.query.episodeLimit);
         const episodeOffsetRaw = Number(req.query.episodeOffset);
+        const usesKeyset = req.query.episodeAfterId !== undefined;
+        const episodeAfterId = usesKeyset ? Number(req.query.episodeAfterId) : 0;
+        if (!Number.isSafeInteger(episodeAfterId) || episodeAfterId < 0) {
+            return res.status(400).json({ error: 'Invalid episode cursor' });
+        }
 
         const episodeLimit = Number.isFinite(episodeLimitRaw)
             ? Math.min(Math.max(Math.trunc(episodeLimitRaw), 1), 2000)
@@ -403,13 +407,17 @@ router.get('/sync', (req: Request, res: Response) => {
         const episodeOffset = Number.isFinite(episodeOffsetRaw)
             ? Math.max(Math.trunc(episodeOffsetRaw), 0)
             : 0;
-        const isFirstEpisodePage = episodeOffset === 0;
+        const isFirstEpisodePage = usesKeyset ? episodeAfterId === 0 : episodeOffset === 0;
         if (!isFirstEpisodePage && !until) {
             return res.status(400).json({ error: 'Missing until cursor for paged sync request' });
         }
 
         const sinceDate = since || EPOCH_SYNC_START;
-        const snapshotTimestamp = until || new Date().toISOString();
+        // Exclude the current millisecond: a subsequent write must be strictly newer than this cursor.
+        const snapshotTimestamp = until || new Date(Date.now() - 1).toISOString();
+        if (!Number.isFinite(Date.parse(sinceDate)) || !Number.isFinite(Date.parse(snapshotTimestamp))) {
+            return res.status(400).json({ error: 'Invalid sync timestamp' });
+        }
 
         // Hold a fixed upper bound across all pages so later writes are picked up by the next sync.
         const modifiedPodcasts = isFirstEpisodePage
@@ -443,15 +451,17 @@ router.get('/sync', (req: Request, res: Response) => {
         ) as { count: number } | undefined;
         const totalModifiedEpisodes = Number(episodeCountRow?.count ?? 0);
 
-        const modifiedEpisodes = dbAll(`
+        const episodeRows = dbAll(`
             SELECT e.*, p.current_time, p.duration as progress_duration, p.completed
             FROM episodes e
             LEFT JOIN progress p ON e.id = p.episode_id
             WHERE julianday(e.updated_at) > julianday(?)
               AND julianday(e.updated_at) <= julianday(?)
-            ORDER BY julianday(e.updated_at), e.id
+              AND e.id > ?
+            ORDER BY ${usesKeyset ? 'e.id' : 'julianday(e.updated_at), e.id'}
             LIMIT ? OFFSET ?
-        `, [sinceDate, snapshotTimestamp, episodeLimit, episodeOffset]);
+        `, [sinceDate, snapshotTimestamp, episodeAfterId, usesKeyset ? episodeLimit + 1 : episodeLimit, usesKeyset ? 0 : episodeOffset]);
+        const modifiedEpisodes = episodeRows.slice(0, episodeLimit);
 
         const deletedEpisodes = isFirstEpisodePage
             ? dbAll(
@@ -464,8 +474,9 @@ router.get('/sync', (req: Request, res: Response) => {
             )
             : [];
 
-        const hasMoreEpisodes = episodeOffset + modifiedEpisodes.length < totalModifiedEpisodes;
+        const hasMoreEpisodes = usesKeyset ? episodeRows.length > episodeLimit : episodeOffset + modifiedEpisodes.length < totalModifiedEpisodes;
         const nextOffset = hasMoreEpisodes ? episodeOffset + modifiedEpisodes.length : null;
+        const nextAfterId = hasMoreEpisodes ? modifiedEpisodes[modifiedEpisodes.length - 1]?.id ?? null : null;
 
         const modifiedProgress = isFirstEpisodePage
             ? dbAll(
@@ -553,6 +564,7 @@ router.get('/sync', (req: Request, res: Response) => {
                 deleted: deletedEpisodes,
                 hasMore: hasMoreEpisodes,
                 nextOffset,
+                nextAfterId,
                 totalModified: totalModifiedEpisodes,
                 limit: episodeLimit,
                 offset: episodeOffset
@@ -700,8 +712,7 @@ router.get('/sync/events', (req: Request, res: Response) => {
 // Get listen later episodes
 router.get('/listen-later', (req: Request, res: Response) => {
     try {
-        const limit = Number(req.query.limit) || 20;
-        const safeLimit = Math.min(limit, 100);
+        const safeLimit = boundedInteger(req.query.limit, 20, 100);
 
         const episodes = dbAll(`
             SELECT e.*, p.title as podcast_title, p.image_url as podcast_image,
@@ -738,6 +749,10 @@ router.post('/listen-later/:episodeId', (req: Request, res: Response) => {
             return res.json(duplicateAck);
         }
 
+        if (!dbGet('SELECT id FROM episodes WHERE id = ?', [episodeId])) return res.status(404).json({ error: 'Episode not found' });
+        if (dbGet('SELECT episode_id FROM progress WHERE episode_id = ? AND completed = 1', [episodeId])) {
+            return res.json({ message: 'Episode already completed', episodeId: numericEpisodeId, present: false, addedAt: null, lastUpdated: addedAt });
+        }
         dbRun('DELETE FROM deleted_listen_later WHERE episode_id = ?', [episodeId]);
         dbRun(
             `INSERT INTO listen_later (episode_id, added_at)
@@ -850,7 +865,7 @@ router.get('/search', async (req: Request, res: Response) => {
         searchUrl.searchParams.set('term', query);
         searchUrl.searchParams.set('limit', String(safeLimit));
 
-        const response = await fetch(searchUrl.toString());
+        const response = await fetch(searchUrl.toString(), { signal: AbortSignal.timeout(15_000) });
         if (!response.ok) {
             throw new Error(`iTunes API responded with ${response.status}`);
         }
@@ -921,7 +936,7 @@ router.get('/charts', async (req: Request, res: Response) => {
             ? `https://itunes.apple.com/${safeCountry}/rss/toppodcasts/limit=${safeLimit}/json`
             : `https://itunes.apple.com/${safeCountry}/rss/toppodcasts/limit=${safeLimit}/genre=${safeCategory}/json`;
 
-        const chartsResponse = await fetch(chartsUrl);
+        const chartsResponse = await fetch(chartsUrl, { signal: AbortSignal.timeout(15_000) });
         if (!chartsResponse.ok) {
             throw new Error(`iTunes charts API responded with ${chartsResponse.status}`);
         }
@@ -964,7 +979,7 @@ router.get('/charts', async (req: Request, res: Response) => {
         const lookupById = new Map<number, ItunesLookupResult>();
         if (parsedEntries.length > 0) {
             const lookupIds = parsedEntries.map((entry) => entry.podcastId).join(',');
-            const lookupResponse = await fetch(`https://itunes.apple.com/lookup?id=${lookupIds}&entity=podcast`);
+            const lookupResponse = await fetch(`https://itunes.apple.com/lookup?id=${lookupIds}&entity=podcast`, { signal: AbortSignal.timeout(15_000) });
 
             if (lookupResponse.ok) {
                 const lookupPayload = await lookupResponse.json() as { results?: ItunesLookupResult[] };
@@ -1098,61 +1113,34 @@ router.get('/preview', async (req: Request, res: Response) => {
 });
 
 // Subscribe to a podcast
-router.post('/subscribe', (req: Request, res: Response) => {
-    const { feedUrl } = req.body;
-
-    if (!feedUrl) {
-        return res.status(400).json({ error: 'Feed URL is required' });
+router.post('/subscribe', async (req: Request, res: Response) => {
+    const rawFeedUrl = req.body?.feedUrl;
+    if (typeof rawFeedUrl !== 'string' || !/^https?:\/\//i.test(rawFeedUrl.trim())) {
+        return res.status(400).json({ error: 'An HTTP(S) feed URL is required' });
     }
-
-    // Check if podcast already exists
-    const existing = dbGet('SELECT id FROM podcasts WHERE feed_url = ?', [feedUrl]);
-    if (existing) {
-        return res.status(409).json({ error: 'Already subscribed to this podcast' });
-    }
-
-    // Parse feed (async) then insert
-    parsePodcastFeed(feedUrl)
-        .then(feedData => {
-            const createdAt = new Date().toISOString();
+    const feedUrl = normalizeFeedUrl(rawFeedUrl);
+    try {
+        if (dbGet('SELECT id FROM podcasts WHERE feed_url = ?', [feedUrl])) {
+            return res.status(409).json({ error: 'Already subscribed to this podcast' });
+        }
+        const feedData = await parsePodcastFeed(feedUrl);
+        const podcastId = db.transaction(() => {
+            // Another request may have subscribed while this feed was loading.
+            if (dbGet('SELECT id FROM podcasts WHERE feed_url = ?', [feedUrl])) return null;
             const result = dbRun(
                 'INSERT INTO podcasts (feed_url, title, description, image_url, author, last_updated) VALUES (?, ?, ?, ?, ?, ?)',
-                [feedUrl, feedData.title, feedData.description, feedData.image, feedData.author, createdAt]
+                [feedUrl, feedData.title, feedData.description, feedData.image, feedData.author, new Date().toISOString()]
             );
-
-            const podcastId = result.lastID;
-            const insertedCount = dbInsertEpisodesBatch(podcastId, feedData.episodes);
-            console.log(`Inserted ${insertedCount} episodes for podcast ${feedData.title}`);
-
-            return upsertEpisodesByPodcastId(podcastId)
-                .catch((error) => {
-                    logError('episode_search_upsert_failed_after_subscribe', error, {
-                        podcastId,
-                        feedUrl,
-                    });
-                })
-                .then(() => ({
-                    podcastId,
-                    feedData,
-                }));
-        })
-        .then(({ podcastId, feedData }) => {
-
-            const podcast = {
-                id: podcastId,
-                feed_url: feedUrl,
-                title: feedData.title,
-                description: feedData.description,
-                image_url: feedData.image,
-                author: feedData.author
-            };
-
-            res.status(201).json({ message: 'Subscribed successfully', podcast });
-        })
-        .catch(error => {
-            console.error('Error subscribing to podcast:', error);
-            res.status(500).json({ error: 'Failed to subscribe to podcast' });
-        });
+            dbInsertEpisodesBatch(result.lastID, feedData.episodes);
+            return result.lastID;
+        })();
+        if (podcastId === null) return res.status(409).json({ error: 'Already subscribed to this podcast' });
+        void upsertEpisodesByPodcastId(podcastId).catch(error => logError('episode_search_upsert_failed_after_subscribe', error, { podcastId }));
+        res.status(201).json({ message: 'Subscribed successfully', podcast: dbGet('SELECT * FROM podcasts WHERE id = ?', [podcastId]) });
+    } catch (error) {
+        logError('podcast_subscribe_failed', error);
+        res.status(500).json({ error: 'Failed to subscribe to podcast' });
+    }
 });
 
 // Get single podcast by ID
@@ -1309,7 +1297,7 @@ router.post('/:podcastId/refresh', (req: Request, res: Response) => {
 });
 
 // Refresh all podcasts
-router.post('/refresh-all', (req: Request, res: Response) => {
+router.post('/refresh-all', (_req: Request, res: Response) => {
     refreshAllPodcasts()
         .then(() => res.json({ message: 'All podcasts refreshed successfully' }))
         .catch(error => {

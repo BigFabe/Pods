@@ -110,6 +110,7 @@ interface PodcastApiService {
         @Query("since") since: String,
         @Query("until") until: String? = null,
         @Query("episodeLimit") episodeLimit: Int = 500,
-        @Query("episodeOffset") episodeOffset: Int = 0
+        @Query("episodeOffset") episodeOffset: Int = 0,
+        @Query("episodeAfterId") episodeAfterId: Int? = null
     ): DeltaSyncResponse
 }

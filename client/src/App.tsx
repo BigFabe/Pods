@@ -39,12 +39,7 @@ function App() {
                 <ServerSettingsProvider>
                     <PlayerProvider>
                         <PodcastLibraryProvider>
-                            <BrowserRouter
-                                future={{
-                                    v7_startTransition: true,
-                                    v7_relativeSplatPath: true,
-                                }}
-                            >
+                            <BrowserRouter>
                                 <div className="app">
                                     <Suspense fallback={<RouteLoadingFallback />}>
                                         <Routes>

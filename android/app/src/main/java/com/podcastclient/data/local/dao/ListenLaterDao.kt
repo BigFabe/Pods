@@ -18,6 +18,9 @@ interface ListenLaterDao {
     @Query("DELETE FROM listen_later WHERE episode_id = :episodeId")
     suspend fun deleteByEpisodeId(episodeId: Int)
 
+    @Query("DELETE FROM listen_later WHERE episode_id IN (SELECT id FROM episodes WHERE podcast_id = :podcastId)")
+    suspend fun deleteByPodcast(podcastId: Int)
+
     @Query("DELETE FROM listen_later")
     suspend fun clearAll()
 

@@ -176,15 +176,16 @@ test('serial worker rejects overlapping execution and does not recreate an unsub
 });
 
 test('AI selection adds no parallel discovery timer; the regular refresh stages new episodes', async t => {
-    const { startAutoRefresh, refreshAllPodcasts } = require('../dist/services/podcastRefresher');
+    const { startAutoRefresh } = require('../dist/services/podcastRefresher');
     const timers = [];
-    t.mock.method(globalThis, 'setInterval', (callback, delay) => { timers.push({ callback, delay }); return 0; });
+    t.mock.method(globalThis, 'setInterval', (callback, delay) => { timers.push({ callback, delay }); return { unref() {} }; });
     t.mock.method(feed, 'parsePodcastFeed', async () => ({ title: 'Podcast', description: '', episodes: [source] }));
     startAutoRefresh();
     await refreshPodcastById(podcast, 'https://feed.invalid/rss', 'Podcast');
     assert.equal(timers.length, 1);
     assert.equal(timers[0].delay, 60 * 60 * 1000);
-    assert.equal(timers[0].callback, refreshAllPodcasts);
+    timers[0].callback();
+    await refreshPodcastById(podcast, 'https://feed.invalid/rss', 'Podcast');
     assert.equal(dbAll('SELECT * FROM ai_ad_jobs').length, 1);
     assert.equal(dbAll('SELECT * FROM episodes').length, 0);
 });
@@ -222,7 +223,21 @@ test('debug starts as a short background request; legacy destructive replacement
     assert.deepEqual(done.audio, artifact);
     const legacy = await fetch(`${base}/api/settings/ai-ad-skipping/process-episode`, { method: 'POST' });
     assert.equal(legacy.status, 409);
-    assert.equal(dbGet('SELECT audio_url FROM episodes').audio_url, artifact.audioUrl);
+    assert.equal(dbGet('SELECT audio_url FROM episodes').audio_url, source.audioUrl);
+    dbInsertEpisodesBatch(podcast, [source]);
+    const refreshed = dbGet('SELECT * FROM episodes');
+    assert.equal(refreshed.audio_url, source.audioUrl, 'debug audio must not leak into a later feed refresh');
+    assert.equal(refreshed.duration, source.duration);
+});
+
+test('feed refresh also preserves media already replaced by older debug implementations', () => {
+    select([]);
+    dbInsertEpisodesBatch(podcast, [source]);
+    dbRun('UPDATE episodes SET audio_url = ?, duration = 70', [artifact.audioUrl]);
+    dbInsertEpisodesBatch(podcast, [source]);
+    const episode = dbGet('SELECT * FROM episodes');
+    assert.equal(episode.audio_url, artifact.audioUrl);
+    assert.equal(episode.duration, 70);
 });
 
 test('publication rolls back completely if an episode insert fails', () => {
@@ -277,7 +292,7 @@ test('end-to-end: discover, download once, cut, publish, sync, stream with Range
     assert.equal(downloads, 1, 'debugging processed audio reads the local file without SSRF or downloading another ad variant');
     const preview = jobs.getAiAdJob(debugId).audio;
     assert.equal(preview.duration, 6);
-    assert.equal(dbGet('SELECT audio_url FROM episodes WHERE id = ?', [episode.id]).audio_url, preview.audioUrl);
+    assert.equal(dbGet('SELECT audio_url FROM episodes WHERE id = ?', [episode.id]).audio_url, episode.audio_url);
     const previewStream = await fetch(preview.audioUrl, { headers: { Range: 'bytes=0-99' } });
     assert.equal(previewStream.status, 206);
     assert.equal((await previewStream.arrayBuffer()).byteLength, 100);

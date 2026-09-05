@@ -7,7 +7,6 @@ import { readResponseWithLimit, safeRemoteFetch } from './safeRemoteFetch';
 const CACHE_DIR = path.join(__dirname, '../../data/artwork-cache');
 const RAW_CACHE_DIR = path.join(CACHE_DIR, 'raw');
 const CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
-const NEGATIVE_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 const CACHE_EXT = '.webp';
 const DEFAULT_ARTWORK_SIZE = 320;
 const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
@@ -48,11 +47,11 @@ export function normalizeSourceUrl(sourceUrl: string): string {
     parsedUrl.hash = '';
 
     const hostname = parsedUrl.hostname.toLowerCase();
-    if (hostname.includes('mzstatic.com')) {
+    if ((hostname === 'mzstatic.com' || hostname.endsWith('.mzstatic.com'))) {
         parsedUrl.pathname = parsedUrl.pathname.replace(APPLE_IMAGE_SIZE_PATTERN, '/1200x1200bb');
     }
 
-    if (hostname.includes('imgix.net')) {
+    if ((hostname === 'imgix.net' || hostname.endsWith('.imgix.net'))) {
         parsedUrl.searchParams.delete('w');
         parsedUrl.searchParams.delete('h');
         parsedUrl.searchParams.set('max-w', '1200');
@@ -103,6 +102,7 @@ async function fetchSourceBuffer(sourceUrl: string): Promise<Buffer> {
     });
 
     if (!response.ok) {
+        await response.body?.cancel();
         throw new Error(`Artwork request failed with status ${response.status}`);
     }
 
@@ -177,7 +177,7 @@ const downloadQueue = new ConcurrencyQueue(4);
 
 async function renderArtwork(sourceBuffer: Buffer, size: number): Promise<Buffer> {
     return renderQueue.run(() =>
-        sharp(sourceBuffer, { animated: false, failOn: 'none' })
+        sharp(sourceBuffer, { animated: false, limitInputPixels: 40_000_000 })
             .rotate()
             .resize({
                 width: size,

@@ -40,7 +40,7 @@ object NetworkModule {
             .addInterceptor(dynamicBaseUrlInterceptor)
             .addInterceptor(HttpLoggingInterceptor().apply {
                 // Don't log body - full sync responses can be 50+ MB
-                level = HttpLoggingInterceptor.Level.HEADERS
+                level = HttpLoggingInterceptor.Level.NONE
             })
             .build()
     }

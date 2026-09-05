@@ -54,6 +54,8 @@ const PlayerControlsContext = createContext<PlayerControlsContextType | undefine
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const { completionThresholdPercent, defaultPlaybackRate } = useServerSettings();
     const completionThresholdRatio = completionThresholdPercent / 100;
+    const completionThresholdRef = useRef(completionThresholdRatio);
+    completionThresholdRef.current = completionThresholdRatio;
 
     // State context values
     const [currentEpisode, setCurrentEpisode] = useState<Episode | null>(null);
@@ -67,7 +69,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const [playbackRate, setPlaybackRateState] = useState(1);
     const [volume, setVolumeState] = useState(() => {
         const saved = localStorage.getItem('podcast-volume');
-        return saved ? parseFloat(saved) : 1;
+        const value = saved === null ? 1 : Number(saved);
+        return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1;
     });
 
     // Refs
@@ -127,11 +130,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }, [defaultPlaybackRate, updatePositionState]);
 
     const persistProgress = useCallback((episodeId: number, time: number, episodeDuration: number, completed: boolean) => {
+        if (episodeId <= 0 || !Number.isFinite(time) || !Number.isFinite(episodeDuration) || episodeDuration <= 0) return;
         void progressApi.save(episodeId, time, episodeDuration, completed, {
             clientUpdatedAt: new Date().toISOString(),
             deviceId: getPlaybackDeviceId(),
             sessionId: playbackSessionIdRef.current ?? undefined,
-        });
+        }).catch(error => console.error('Failed to save playback progress:', error));
     }, []);
 
     useEffect(() => {
@@ -213,8 +217,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             });
 
             navigator.mediaSession.setActionHandler('play', () => {
-                audioRef.current?.play();
-                setIsPlaying(true);
+                void audioRef.current?.play().catch(error => console.error('Playback failed:', error));
             });
 
             navigator.mediaSession.setActionHandler('pause', () => {
@@ -257,8 +260,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
                 navigator.mediaSession.playbackState = 'none';
             });
 
-            navigator.mediaSession.playbackState = 'playing';
-            setTimeout(() => updatePositionState(), 100);
+            navigator.mediaSession.playbackState = isPlayingRef.current ? 'playing' : 'paused';
+            updatePositionState();
         }
     }, [updatePositionState]);
 
@@ -267,8 +270,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         audioRef.current = new Audio();
         const audio = audioRef.current;
 
-        const savedVolume = localStorage.getItem('podcast-volume');
-        audio.volume = savedVolume ? parseFloat(savedVolume) : 1;
+        const savedVolume = Number(localStorage.getItem('podcast-volume') ?? 1);
+        audio.volume = Number.isFinite(savedVolume) ? Math.max(0, Math.min(1, savedVolume)) : 1;
+        audio.playbackRate = playbackRateRef.current;
 
         let lastPositionUpdate = 0;
 
@@ -283,7 +287,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
             if (!completionMarkedRef.current && audio.duration > 0 && currentEpisodeRef.current) {
                 const progress = audio.currentTime / audio.duration;
-                if (progress >= completionThresholdRatio) {
+                if (progress >= completionThresholdRef.current) {
                     completionMarkedRef.current = true;
                     persistProgress(
                         currentEpisodeRef.current.id,
@@ -296,6 +300,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         };
 
         const handlePlay = () => {
+            isPlayingRef.current = true;
+            setIsPlaying(true);
             if ('mediaSession' in navigator) {
                 navigator.mediaSession.playbackState = 'playing';
             }
@@ -303,6 +309,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         };
 
         const handlePause = () => {
+            isPlayingRef.current = false;
+            setIsPlaying(false);
+            if (currentEpisodeRef.current) {
+                persistProgress(currentEpisodeRef.current.id, audio.currentTime, audio.duration,
+                    audio.currentTime >= audio.duration * completionThresholdRef.current);
+            }
             if ('mediaSession' in navigator) {
                 navigator.mediaSession.playbackState = 'paused';
             }
@@ -310,11 +322,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         };
 
         const handleDurationChange = () => {
-            setDuration(audio.duration);
+            if (Number.isFinite(audio.duration)) setDuration(audio.duration);
             updatePositionState();
         };
 
         const handleEnded = () => {
+            isPlayingRef.current = false;
             setIsPlaying(false);
             if (currentEpisodeRef.current) {
                 persistProgress(currentEpisodeRef.current.id, audio.duration, audio.duration, true);
@@ -333,10 +346,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             audio.removeEventListener('pause', handlePause);
             audio.removeEventListener('durationchange', handleDurationChange);
             audio.removeEventListener('ended', handleEnded);
+            if (currentEpisodeRef.current) {
+                persistProgress(currentEpisodeRef.current.id, audio.currentTime, audio.duration, completionMarkedRef.current);
+            }
+            playRequestIdRef.current++;
             audio.pause();
             audio.src = '';
+            audioRef.current = null;
         };
-    }, [completionThresholdRatio, persistProgress, updatePositionState]);
+    }, [persistProgress, updatePositionState]);
 
     // Save progress periodically
     useEffect(() => {
@@ -368,6 +386,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
         if (currentEpisodeRef.current?.id !== episode.id) {
             const sessionId = createPlaybackSessionId();
+            audio.pause();
+            if (currentEpisodeRef.current) {
+                persistProgress(currentEpisodeRef.current.id, audio.currentTime, audio.duration, completionMarkedRef.current);
+            }
 
             void (async () => {
                 let startTime = episode.current_time || 0;
@@ -391,29 +413,39 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
                 playbackSessionIdRef.current = sessionId;
                 completionMarkedRef.current = false;
+                currentEpisodeRef.current = episode;
                 setCurrentEpisode(episode);
+                setCurrentTime(Math.max(0, startTime));
+                setDuration(episode.duration || 0);
                 audioRef.current.src = episode.audio_url;
                 audioRef.current.currentTime = Math.max(0, startTime);
                 audioRef.current.playbackRate = playbackRateRef.current;
-                void audioRef.current.play();
-                setIsPlaying(true);
                 updateMediaSession(episode);
+                try {
+                    await audioRef.current.play();
+                } catch (error) {
+                    if (playRequestIdRef.current === playRequestId) {
+                        setIsPlaying(false);
+                        console.error('Playback failed:', error);
+                    }
+                }
             })();
         } else {
             if (!playbackSessionIdRef.current) {
                 playbackSessionIdRef.current = createPlaybackSessionId();
             }
-            void audio.play();
-            setIsPlaying(true);
+            void audio.play().catch(error => {
+                if (playRequestIdRef.current === playRequestId) setIsPlaying(false);
+                console.error('Playback failed:', error);
+            });
             updateMediaSession(episode);
         }
 
-        if ('mediaSession' in navigator) {
-            navigator.mediaSession.playbackState = 'playing';
-        }
-    }, [updateMediaSession]);
+    }, [persistProgress, updateMediaSession]);
 
     const pause = useCallback(() => {
+        playRequestIdRef.current++;
+        isPlayingRef.current = false;
         if (audioRef.current) {
             audioRef.current.pause();
             setIsPlaying(false);
@@ -422,14 +454,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
                 navigator.mediaSession.playbackState = 'paused';
             }
             updatePositionState();
-
-            if (currentEpisodeRef.current) {
-                const time = audioRef.current.currentTime;
-                const dur = audioRef.current.duration;
-                persistProgress(currentEpisodeRef.current.id, time, dur, false);
-            }
         }
-    }, [persistProgress, updatePositionState]);
+    }, [updatePositionState]);
 
     const togglePlay = useCallback(() => {
         if (isPlayingRef.current) {
@@ -448,7 +474,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }, [updatePositionState]);
 
     const setPlaybackRate = useCallback((rate: number) => {
+        if (!Number.isFinite(rate) || rate < 0.5 || rate > 3) return;
         hasManualPlaybackRateRef.current = true;
+        playbackRateRef.current = rate;
         if (audioRef.current) {
             audioRef.current.playbackRate = rate;
             setPlaybackRateState(rate);
@@ -459,6 +487,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }, [updatePositionState]);
 
     const setVolume = useCallback((vol: number) => {
+        if (!Number.isFinite(vol)) return;
         const clampedVol = Math.max(0, Math.min(1, vol));
         if (audioRef.current) {
             audioRef.current.volume = clampedVol;

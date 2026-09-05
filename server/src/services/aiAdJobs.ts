@@ -145,14 +145,6 @@ export async function runNextAiAdJob(prepare = prepareAiEpisode): Promise<boolea
                 [JSON.stringify(prepared.result), JSON.stringify(prepared.artifact), now, job.id]);
             if (!completed.changes) {
                 await removeProcessedAudio(prepared.artifact.audioUrl);
-            } else {
-                // Replace the episode's audio with the ad-blocked version
-                const epId = job.episode_id || (dbGet('SELECT id FROM episodes WHERE podcast_id = ? AND guid = ?', [job.podcast_id, job.guid]) as { id: number } | undefined)?.id;
-                if (epId) {
-                    dbRun(`UPDATE episodes SET audio_url = ?, duration = ?, chapters_json = ?, file_size_bytes = ?, updated_at = ? WHERE id = ?`,
-                        [prepared.artifact.audioUrl, prepared.artifact.duration, prepared.artifact.chaptersJson, prepared.artifact.fileSizeBytes, now, epId]);
-                    void upsertEpisodesByPodcastId(job.podcast_id).catch(error => console.error('AI search update failed:', error));
-                }
             }
             if (job.artifact_json) {
                 const previous = JSON.parse(job.artifact_json) as AudioArtifact;

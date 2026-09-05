@@ -9,6 +9,7 @@ import com.podcastclient.data.remote.dto.SaveProgressRequest
 import com.podcastclient.domain.model.Progress
 import com.podcastclient.domain.repository.ProgressRepository
 import com.podcastclient.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.OffsetDateTime
@@ -67,7 +68,7 @@ class ProgressRepositoryImpl @Inject constructor(
                 )
             )
             // Reconcile with the server's authoritative values.
-            progressDao.upsert(
+            progressDao.reconcileUpload(entity,
                 ProgressEntity(
                     episodeId = episodeId,
                     currentTime = ack.currentTime,
@@ -77,7 +78,10 @@ class ProgressRepositoryImpl @Inject constructor(
                     dirty = false
                 )
             )
-        }.onFailure { logger.w(TAG, "Failed to upload progress for episode $episodeId: ${it.message}") }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            logger.w(TAG, "Failed to upload progress for episode $episodeId: ${it.message}")
+        }
     }
 
     override suspend fun syncUnsyncedProgress() {
@@ -97,7 +101,7 @@ class ProgressRepositoryImpl @Inject constructor(
                         sessionId = null
                     )
                 )
-                progressDao.upsert(
+                progressDao.reconcileUpload(entry,
                     ProgressEntity(
                         episodeId = entry.episodeId,
                         currentTime = ack.currentTime,
@@ -107,8 +111,10 @@ class ProgressRepositoryImpl @Inject constructor(
                         dirty = false
                     )
                 )
-                progressDao.markSynced(entry.episodeId)
-            }.onFailure { logger.w(TAG, "Failed syncing progress for episode ${entry.episodeId}: ${it.message}") }
+            }.onFailure {
+                if (it is CancellationException) throw it
+                logger.w(TAG, "Failed syncing progress for episode ${entry.episodeId}: ${it.message}")
+            }
         }
     }
 
@@ -116,30 +122,23 @@ class ProgressRepositoryImpl @Inject constructor(
         return runCatching {
             val row = api.getProgress(episodeId) ?: return null
             val entity = row.toEntity(dirty = false)
-            progressDao.upsert(entity)
-            entity.toDomain()
+            progressDao.applyServerProgress(entity)
+            progressDao.getById(episodeId)?.toDomain()
         }.onFailure {
+            if (it is CancellationException) throw it
             logger.w(TAG, "Failed fetching progress for episode $episodeId: ${it.message}")
         }.getOrNull()
-    }
-
-    override suspend fun syncAllProgressFromServer() {
-        val episodeIds = progressDao.getInProgressEpisodeIds()
-        if (episodeIds.isEmpty()) return
-        // Cap to avoid hammering the server on huge local libraries.
-        for (episodeId in episodeIds.take(50)) {
-            runCatching { fetchProgressFromServer(episodeId) }
-                .onFailure { logger.w(TAG, "syncAllProgressFromServer: episode $episodeId failed: ${it.message}") }
-        }
     }
 
     override suspend fun resetProgress(episodeId: Int) {
         val clientUpdatedAt = OffsetDateTime.now().toString()
         val mutationId = UUID.randomUUID().toString()
-        runCatching {
-            api.resetProgress(episodeId, clientMutationId = mutationId, clientUpdatedAt = clientUpdatedAt)
-        }.onFailure { logger.w(TAG, "Server reset progress failed for episode $episodeId: ${it.message}") }
-        progressDao.deleteByEpisodeId(episodeId)
+        val before = progressDao.getById(episodeId)
+        val ack = api.resetProgress(episodeId, clientMutationId = mutationId, clientUpdatedAt = clientUpdatedAt)
+        progressDao.reconcileUpload(before, ProgressEntity(
+            episodeId, ack.currentTime, ack.duration, ack.completed,
+            ack.lastUpdated ?: clientUpdatedAt, dirty = false
+        ))
     }
 
     override suspend fun markAsCompleted(episodeId: Int, duration: Double) {

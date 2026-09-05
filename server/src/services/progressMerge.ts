@@ -47,7 +47,7 @@ export function resolveProgressMutation(
     incoming: IncomingProgressMutation
 ): ProgressMutationResolution {
     const receivedAt = incoming.receivedAt;
-    const resolvedIncomingTimestamp = normalizeTimestamp(incoming.clientUpdatedAt) ?? receivedAt;
+    const resolvedIncomingTimestamp = clampClientTimestamp(incoming.clientUpdatedAt, receivedAt);
 
     if (deletedAt && compareIsoTimestamps(resolvedIncomingTimestamp, deletedAt) <= 0) {
         return {
@@ -114,7 +114,7 @@ export function shouldApplyProgressReset(
         return true;
     }
 
-    const resolvedIncomingTimestamp = normalizeTimestamp(clientUpdatedAt) ?? receivedAt;
+    const resolvedIncomingTimestamp = clampClientTimestamp(clientUpdatedAt, receivedAt);
     const existingTimestamp = normalizeTimestamp(existing.last_client_updated_at) ?? existing.last_updated;
     return compareIsoTimestamps(resolvedIncomingTimestamp, existingTimestamp) >= 0;
 }
@@ -141,8 +141,13 @@ function normalizeTimestamp(value: string | null | undefined): string | null {
     return new Date(parsed).toISOString();
 }
 
+function clampClientTimestamp(value: string | null | undefined, receivedAt: string): string {
+    const timestamp = normalizeTimestamp(value);
+    return timestamp && Date.parse(timestamp) <= Date.parse(receivedAt) ? timestamp : receivedAt;
+}
+
 function normalizeIdentifier(value: string | null | undefined): string | null {
-    if (!value) {
+    if (typeof value !== 'string') {
         return null;
     }
 

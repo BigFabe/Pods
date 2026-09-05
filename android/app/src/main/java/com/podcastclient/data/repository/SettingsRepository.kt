@@ -178,10 +178,10 @@ class SettingsRepository @Inject constructor(
 
     /** Returns the stored device id, creating one on first use so the server can identify this install. */
     suspend fun getOrCreateDeviceId(): String {
-        dataStore.data.first()[KEY_DEVICE_ID]?.let { return it }
-        val newId = "android-" + UUID.randomUUID().toString()
-        dataStore.edit { it[KEY_DEVICE_ID] = newId }
-        return newId
+        val preferences = dataStore.edit {
+            if (it[KEY_DEVICE_ID] == null) it[KEY_DEVICE_ID] = "android-" + UUID.randomUUID().toString()
+        }
+        return checkNotNull(preferences[KEY_DEVICE_ID])
     }
 
     suspend fun getSyncCursor(): String =

@@ -1,4 +1,4 @@
-FROM node:20-alpine AS server_builder
+FROM node:24-alpine AS server_builder
 
 WORKDIR /app
 
@@ -10,10 +10,10 @@ RUN npm ci --include=dev
 
 COPY server/src ./src
 COPY server/tsconfig.json ./
-RUN npm run build
+RUN npm run build && npm prune --omit=dev
 
 
-FROM node:20-alpine AS client_builder
+FROM node:24-alpine AS client_builder
 
 WORKDIR /app
 
@@ -24,14 +24,17 @@ COPY client/ ./
 RUN npm run build
 
 
-FROM node:20-alpine
+FROM node:24-alpine
+ENV NODE_ENV=production
 
 WORKDIR /app
 
 # Set timezone to Europe/Berlin (same as database)
-RUN apk add --no-cache tzdata ffmpeg && \
+RUN apk upgrade --no-cache && apk add --no-cache tzdata ffmpeg && \
     cp /usr/share/zoneinfo/Europe/Berlin /etc/localtime && \
-    echo "Europe/Berlin" > /etc/timezone
+    echo "Europe/Berlin" > /etc/timezone && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* && \
+    rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/bin/pnpm /usr/local/bin/pnpx
 
 COPY --from=server_builder /app/package.json ./package.json
 COPY --from=server_builder /app/package-lock.json ./package-lock.json

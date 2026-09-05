@@ -2,9 +2,9 @@ import { spawn } from 'child_process';
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { dbGet, dbRun } from '../db/database';
-import { readResponseWithLimit, safeRemoteFetch } from './safeRemoteFetch';
+import { readResponseWithLimit, safeRemoteFetch, streamResponseWithLimit } from './safeRemoteFetch';
 import { validateAiSettings, type AiAdSkippingSettings } from './aiAdSettings';
 import { settleAiTasks, withLlmWorker, withTranscriptionWorker } from './aiAdConcurrency';
 export type { AiAdSkippingSettings } from './aiAdSettings';
@@ -52,30 +52,32 @@ export function getJingleInfo(): { exists: boolean; fileName?: string; duration?
 
 export async function saveJingleAudio(buffer: Buffer, originalName: string): Promise<{ duration: number; fileName: string }> {
     await fs.mkdir(DATA_DIR, { recursive: true });
-    const tempFile = path.join(DATA_DIR, `jingle-temp-${Date.now()}`);
+    const tempFile = path.join(DATA_DIR, `jingle-temp-${randomUUID()}`);
+    const convertedFile = `${tempFile}.mp3`;
     await fs.writeFile(tempFile, buffer);
     try {
         await runMediaCommand('ffmpeg', [
-            '-y', '-nostdin', '-v', 'error',
+            '-y', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
             '-i', tempFile,
             '-ar', '44100', '-ac', '2',
             '-c:a', 'libmp3lame', '-q:a', '2',
-            JINGLE_FILE
+            convertedFile
         ]);
-        const duration = await probeDuration(JINGLE_FILE);
+        const duration = await probeDuration(convertedFile);
+        if (duration > 30) throw new Error('Der Hinweiston darf höchstens 30 Sekunden lang sein.');
+        await fs.rename(convertedFile, JINGLE_FILE);
         const fileName = originalName || 'jingle.mp3';
         dbRun('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
             ['adblocker_jingle', JSON.stringify({ fileName, duration, updatedAt: new Date().toISOString() })]);
         return { duration, fileName };
     } finally {
-        await fs.unlink(tempFile).catch(() => {});
+        await fs.rm(tempFile, { force: true });
+        await fs.rm(convertedFile, { force: true });
     }
 }
 
 export async function removeJingleAudio(): Promise<void> {
-    if (fsSync.existsSync(JINGLE_FILE)) {
-        await fs.unlink(JINGLE_FILE).catch(() => {});
-    }
+    await fs.rm(JINGLE_FILE, { force: true });
     dbRun('DELETE FROM settings WHERE key = ?', ['adblocker_jingle']);
 }
 
@@ -133,8 +135,16 @@ export async function prepareAiEpisode(
             const response = await safeRemoteFetch(episode.audioUrl, {
                 headers: { 'User-Agent': 'Pods AI ad cutting/2.0' }, signal: AbortSignal.timeout(300_000),
             });
-            if (!response.ok) throw new Error(`Audio-Download fehlgeschlagen (HTTP ${response.status})`);
-            await atomicWrite(source, Buffer.from(await readResponseWithLimit(response, MAX_AUDIO_BYTES)));
+            if (!response.ok) {
+                await response.body?.cancel();
+                throw new Error(`Audio-Download fehlgeschlagen (HTTP ${response.status})`);
+            }
+            try {
+                await streamResponseWithLimit(response, `${source}.part`, MAX_AUDIO_BYTES);
+                await fs.rename(`${source}.part`, source);
+            } finally {
+                await fs.rm(`${source}.part`, { force: true });
+            }
         }
     }
     const duration = await probeDuration(source);
@@ -227,13 +237,19 @@ export async function prepareAiEpisode(
     stage('cut');
     validateCuts(result.removedAdSegments, duration);
     await fs.mkdir(PROCESSED_AUDIO_DIR, { recursive: true });
-    const hash = createHash('sha256').update(await fs.readFile(source)).update(JSON.stringify(result.removedAdSegments)).digest('hex').slice(0, 16);
+    // Use one jingle snapshot for cutting, verification and hashing, even if settings change mid-job.
+    const jingleSource = getJinglePath();
+    const jinglePath = jingleSource && result.removedAdSegments.length ? path.join(work, 'jingle.mp3') : null;
+    if (jinglePath) await fs.copyFile(jingleSource!, jinglePath);
+    const digest = createHash('sha256');
+    for await (const chunk of fsSync.createReadStream(source)) digest.update(chunk);
+    if (jinglePath) for await (const chunk of fsSync.createReadStream(jinglePath)) digest.update(chunk);
+    const hash = digest.update(JSON.stringify(result.removedAdSegments)).digest('hex').slice(0, 16);
     const fileName = `episode-${jobId}-${hash}.mp3`;
     const output = path.join(PROCESSED_AUDIO_DIR, fileName);
     const temporaryOutput = path.join(work, 'output.mp3');
-    await cutAudio(source, temporaryOutput, result.removedAdSegments, duration);
+    await cutAudio(source, temporaryOutput, result.removedAdSegments, duration, jinglePath);
     const actualDuration = await probeDuration(temporaryOutput);
-    const jinglePath = getJinglePath();
     const jingleDuration = (jinglePath && result.removedAdSegments.length > 0) ? await probeDuration(jinglePath) : 0;
     const totalJingleDuration = jingleDuration * result.removedAdSegments.length;
     const expectedDuration = duration - result.removedAdSegments.reduce((sum, ad) => sum + ad.end - ad.start, 0) + totalJingleDuration;
@@ -334,9 +350,8 @@ export function normalizeTranscript(payload: unknown, duration: number): Transcr
             });
         }
         segments.sort((a, b) => a.start - b.start);
-        if (segments.length > 0) {
-            return segments.filter(s => s.text && s.end > s.start);
-        }
+        const validSegments = segments.filter(s => s.text && s.end > s.start);
+        if (validSegments.length > 0) return validSegments;
     }
 
     const keys = Object.keys(data).join(', ');
@@ -467,9 +482,8 @@ export function remapChapters(json: string | undefined, ads: AdSegment[], durati
     return mapped.length ? JSON.stringify(mapped) : null;
 }
 
-export async function cutAudio(input: string, output: string, ads: AdSegment[], duration: number) {
+export async function cutAudio(input: string, output: string, ads: AdSegment[], duration: number, jinglePath: string | null = getJinglePath()) {
     validateCuts(ads, duration);
-    const jinglePath = getJinglePath();
     const jingleDuration = (jinglePath && ads.length > 0) ? await probeDuration(jinglePath) : 0;
 
     type CutPart = { type: 'audio'; start: number; end: number } | { type: 'jingle' };
@@ -565,7 +579,7 @@ async function requestJson(url: string, init: RequestInit, timeout: number, labe
             // Do not surface provider response bodies: they can echo credentials or request contents.
             throw new Error(`${label}: HTTP ${response.status} ${response.statusText}`);
         }
-        return await response.json();
+        return JSON.parse(Buffer.from(await readResponseWithLimit(response, 8 * 1024 * 1024)).toString('utf8'));
     } catch (error) {
         if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) throw new Error(`${label}: Zeitlimit überschritten.`);
         throw error;

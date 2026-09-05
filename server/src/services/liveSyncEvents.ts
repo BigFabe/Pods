@@ -190,7 +190,8 @@ function loadStoredClientName(clientType: ClientType, deviceId: string): string 
 
 function writeChunk(response: Response, chunk: string) {
     try {
-        response.write(chunk);
+        // SSE is best-effort; disconnect a stalled client rather than buffering without a limit.
+        if (!response.write(chunk)) response.destroy();
     } catch {
         response.end();
     }

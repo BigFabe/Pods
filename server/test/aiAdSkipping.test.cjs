@@ -23,7 +23,9 @@ const segments = [
 
 test('requires real finite transcription timestamps; plain text is never used for cuts', () => {
     for (const data of [{ text: 'Hallo' }, { text: 'Hallo', segments: [] }, { segments: [{ start: null, end: 3, text: 'x' }] },
-        { segments: [{ start: NaN, end: 2, text: 'x' }] }]) {
+        { segments: [{ start: NaN, end: 2, text: 'x' }] },
+        { segments: [{ start: 2, end: 2, text: 'zero length' }] },
+        { segments: [{ start: 20, end: 30, text: 'out of bounds' }] }]) {
         assert.throws(() => ai.normalizeTranscript(data, 10));
     }
     assert.equal(ai.normalizeTranscript({ segments }, 10).length, 3);
@@ -59,6 +61,20 @@ test('cut ranges merge only overlaps, preserve small editorial gaps and reject u
     for (const bad of [[{ start: -1, end: 2 }], [{ start: 0, end: 11 }], [{ start: 0, end: 6 }],
         [{ start: 1, end: 3 }, { start: 2, end: 4 }], [{ start: 1, end: NaN }]]) {
         assert.throws(() => ai.validateCuts(bad, 10));
+    }
+});
+
+test('failed jingle uploads preserve the previously validated file', async () => {
+    const input = path.join(directory, 'jingle-fixture.wav');
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.2', input]);
+    try {
+        await ai.saveJingleAudio(await fs.readFile(input), 'tone.wav');
+        const original = await fs.readFile(ai.getJinglePath());
+        await assert.rejects(ai.saveJingleAudio(Buffer.from('not audio'), 'invalid.mp3'));
+        assert.deepEqual(await fs.readFile(ai.getJinglePath()), original);
+        assert.equal((await fs.readdir(directory)).some(name => name.startsWith('jingle-temp-')), false);
+    } finally {
+        await ai.removeJingleAudio();
     }
 });
 

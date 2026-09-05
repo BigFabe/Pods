@@ -293,6 +293,7 @@ data class ModifiedDeletedEpisodes(
     val deleted: List<DeletedEpisodeDto> = emptyList(),
     val hasMore: Boolean = false,
     val nextOffset: Int? = null,
+    val nextAfterId: Int? = null,
     val totalModified: Int = 0,
     val limit: Int = 0,
     val offset: Int = 0

@@ -9,6 +9,7 @@ import { deleteEpisodesByIds, upsertEpisodesByPodcastId } from './episodeSearch'
 import { getMemoryUsageSnapshot, logError, logInfo } from './serverLogger';
 import { publishLiveSyncMutation } from './liveSyncEvents';
 import { discardAiAdJob } from './aiAdJobs';
+import { mapConcurrent } from './mapConcurrent';
 
 const REFRESH_INTERVAL = 60 * 60 * 1000; // 1 hour in milliseconds
 
@@ -31,10 +32,14 @@ export async function refreshAllPodcasts() {
         return;
     }
 
-    // Process podcasts concurrently (but with a limit to avoid overwhelming)
-    const results = await Promise.allSettled(
-        podcasts.map(podcast => refreshPodcastById(podcast.id, podcast.feed_url, podcast.title))
-    );
+    const results = await mapConcurrent(podcasts, 4, async podcast => {
+        try {
+            await refreshPodcastById(podcast.id, podcast.feed_url, podcast.title);
+            return { status: 'fulfilled' as const };
+        } catch (reason) {
+            return { status: 'rejected' as const, reason };
+        }
+    });
 
     results.forEach((result, index) => {
         if (result.status === 'fulfilled') {
@@ -208,8 +213,9 @@ export function startAutoRefresh() {
     });
 
     // Run immediately on startup
-    refreshAllPodcasts();
+    const refresh = () => { void refreshAllPodcasts().catch(error => logError('auto_refresh_failed', error)); };
+    refresh();
 
     // One discovery schedule for all podcasts. New selected episodes are staged during the normal import.
-    setInterval(refreshAllPodcasts, REFRESH_INTERVAL);
+    setInterval(refresh, REFRESH_INTERVAL).unref();
 }

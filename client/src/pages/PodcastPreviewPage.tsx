@@ -8,10 +8,7 @@ import { useProgressiveList } from '../hooks/useProgressiveList';
 import { Episode } from '../types/episode';
 import EpisodeRow from '../components/Library/EpisodeRow';
 import EpisodeDescriptionModal from '../components/Library/EpisodeDescriptionModal';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeRaw from 'rehype-raw';
-import rehypeSanitize from 'rehype-sanitize';
+import Description from '../components/Common/Description';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../utils/image';
 import ProgressiveImage from '../components/Common/ProgressiveImage';
 import '../components/Library/Library.css';
@@ -159,12 +156,7 @@ export default function PodcastPreviewPage() {
 
                         <div className="podcast-header-description">
                             {podcast.description ? (
-                                <ReactMarkdown
-                                    remarkPlugins={[remarkGfm]}
-                                    rehypePlugins={[rehypeRaw, rehypeSanitize]}
-                                >
-                                    {podcast.description}
-                                </ReactMarkdown>
+                                <Description>{podcast.description}</Description>
                             ) : (
                                 <p>{t('common.noDescription')}</p>
                             )}

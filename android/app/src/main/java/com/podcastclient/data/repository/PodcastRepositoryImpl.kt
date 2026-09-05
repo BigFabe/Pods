@@ -1,5 +1,7 @@
 package com.podcastclient.data.repository
 
+import androidx.room.withTransaction
+import com.podcastclient.data.local.PodcastDatabase
 import com.podcastclient.data.local.toDomain
 import com.podcastclient.data.local.toEntity
 import com.podcastclient.data.local.dao.EpisodeDao
@@ -29,6 +31,7 @@ import javax.inject.Singleton
 
 @Singleton
 class PodcastRepositoryImpl @Inject constructor(
+    private val database: PodcastDatabase,
     private val podcastDao: PodcastDao,
     private val episodeDao: EpisodeDao,
     private val progressDao: ProgressDao,
@@ -55,13 +58,9 @@ class PodcastRepositoryImpl @Inject constructor(
     override fun observePodcast(id: Int): Flow<Podcast?> =
         podcastDao.observeById(id).map { it?.toDomain() }
 
-    override suspend fun updateAutoAddListenLater(id: Int, enabled: Boolean) {
+    override suspend fun updateAutoAddListenLater(id: Int, enabled: Boolean) = syncMutex.withLock {
+        api.updatePodcast(id, UpdatePodcastRequest(autoAddListenLater = enabled))
         podcastDao.updateAutoAddListenLater(id, enabled)
-        runCatching {
-            api.updatePodcast(id, UpdatePodcastRequest(autoAddListenLater = enabled))
-        }.onFailure {
-            logger.w(TAG, "Server update podcast auto_add_listen_later failed: ${it.message}")
-        }
     }
 
     override suspend fun subscribe(feedUrl: String): Podcast {
@@ -117,21 +116,22 @@ class PodcastRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun unsubscribe(id: Int) {
-        runCatching { api.unsubscribe(id) }
-            .onFailure { logger.w(TAG, "Server unsubscribe failed, removing locally: ${it.message}") }
-        podcastDao.deleteById(id)
+    override suspend fun unsubscribe(id: Int) = syncMutex.withLock {
+        api.unsubscribe(id)
+        database.withTransaction {
+            progressDao.deleteByPodcast(id)
+            listenLaterDao.deleteByPodcast(id)
+            podcastDao.deleteById(id)
+        }
     }
 
     override suspend fun refreshPodcast(id: Int) {
-        runCatching { api.refreshPodcast(id) }
-            .onFailure { logger.w(TAG, "Server refresh single failed: ${it.message}") }
+        api.refreshPodcast(id)
         syncFromServer(forceFullSync = false)
     }
 
     override suspend fun refreshAll() {
-        runCatching { api.refreshAll() }
-            .onFailure { logger.w(TAG, "Server refresh-all failed: ${it.message}") }
+        api.refreshAll()
         syncFromServer(forceFullSync = false)
     }
 
@@ -153,18 +153,18 @@ class PodcastRepositoryImpl @Inject constructor(
     override fun getCompleted(limit: Int): Flow<List<Episode>> =
         episodeDao.observeCompleted(limit).map { list -> list.map { it.toDomain() } }
 
-    override suspend fun addToListenLater(episodeId: Int) {
+    override suspend fun addToListenLater(episodeId: Int) = syncMutex.withLock {
         val mutationId = UUID.randomUUID().toString()
-        runCatching { api.addListenLater(episodeId, mutationId) }
-            .onFailure { logger.w(TAG, "Server add to listen later failed: ${it.message}") }
-        listenLaterDao.upsert(ListenLaterEntity(episodeId, nowIso()))
+        val ack = api.addListenLater(episodeId, mutationId)
+        if (ack.present) listenLaterDao.upsert(ListenLaterEntity(episodeId, ack.addedAt))
+        else listenLaterDao.deleteByEpisodeId(episodeId)
     }
 
-    override suspend fun removeFromListenLater(episodeId: Int) {
+    override suspend fun removeFromListenLater(episodeId: Int) = syncMutex.withLock {
         val mutationId = UUID.randomUUID().toString()
-        runCatching { api.removeListenLater(episodeId, mutationId) }
-            .onFailure { logger.w(TAG, "Server remove from listen later failed: ${it.message}") }
-        listenLaterDao.deleteByEpisodeId(episodeId)
+        val ack = api.removeListenLater(episodeId, mutationId)
+        if (ack.present) listenLaterDao.upsert(ListenLaterEntity(episodeId, ack.addedAt))
+        else listenLaterDao.deleteByEpisodeId(episodeId)
     }
 
     override fun isInListenLater(episodeId: Int): Flow<Boolean> =
@@ -191,8 +191,9 @@ class PodcastRepositoryImpl @Inject constructor(
 
     private suspend fun applyDeltaSync(since: String) {
         var offset = 0
+        var afterId: Int? = 0
         var until: String? = null
-        var lastTimestamp = since
+        var lastTimestamp: String
         var syncedEpisodeRows = 0
         var expectedEpisodeRows = 0
 
@@ -204,32 +205,43 @@ class PodcastRepositoryImpl @Inject constructor(
         }
 
         while (true) {
-            val page = api.deltaSync(since = since, until = until, episodeLimit = 500, episodeOffset = offset)
+            val page = api.deltaSync(since = since, until = until, episodeLimit = 500, episodeOffset = offset, episodeAfterId = afterId)
             lastTimestamp = page.serverTimestamp
             syncedEpisodeRows += page.episodes.modified.size
             if (offset == 0) {
                 expectedEpisodeRows = page.episodes.totalModified
             }
 
-            // Podcasts/progress/listen-later deltas only arrive on the first page.
-            if (offset == 0) {
-                podcastDao.upsertAll(page.podcasts.modified.map { it.toEntity() })
-                page.podcasts.deleted.forEach { podcastDao.deleteById(it.id) }
+            // Apply each page atomically; the cursor advances only after all pages succeed.
+            database.withTransaction {
+                // Podcasts/progress/listen-later deltas only arrive on the first page.
+                if (offset == 0) {
+                    podcastDao.upsertAll(page.podcasts.modified.map { it.toEntity() })
+                    page.podcasts.deleted.forEach {
+                        progressDao.deleteByPodcast(it.id)
+                        listenLaterDao.deleteByPodcast(it.id)
+                        podcastDao.deleteById(it.id)
+                    }
+                    page.progress.modified.forEach { progressDao.applyServerProgress(it.toEntity(dirty = false)) }
+                    page.progress.deleted.forEach { progressDao.applyServerDeletion(it.episodeId, it.deletedAt) }
+                    listenLaterDao.upsertAll(page.listenLater.modified.map { it.toEntity() })
+                    page.listenLater.deleted.forEach { listenLaterDao.deleteByEpisodeId(it.episodeId) }
+                    until = page.serverTimestamp
+                }
 
-                progressDao.upsertAll(page.progress.modified.map { it.toEntity(dirty = false) })
-                page.progress.deleted.forEach { progressDao.deleteByEpisodeId(it.episodeId) }
-
-                listenLaterDao.upsertAll(page.listenLater.modified.map { it.toEntity() })
-                page.listenLater.deleted.forEach { listenLaterDao.deleteByEpisodeId(it.episodeId) }
-
-                until = page.serverTimestamp
+                episodeDao.upsertAll(page.episodes.modified.map { it.toEntity() })
+                page.episodes.deleted.forEach {
+                    progressDao.deleteByEpisodeId(it.id)
+                    listenLaterDao.deleteByEpisodeId(it.id)
+                    episodeDao.deleteById(it.id)
+                }
             }
 
-            episodeDao.upsertAll(page.episodes.modified.map { it.toEntity() })
-            page.episodes.deleted.forEach { episodeDao.deleteById(it.id) }
-
             if (!page.episodes.hasMore || page.episodes.nextOffset == null) break
+            check(page.episodes.nextOffset > offset) { "Server returned a non-advancing episode cursor" }
             offset = page.episodes.nextOffset
+            // Older servers omit nextAfterId and continue to use their offset protocol.
+            afterId = page.episodes.nextAfterId
         }
 
         settingsRepository.setSyncCursor(lastTimestamp)
@@ -246,6 +258,4 @@ class PodcastRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun nowIso(): String =
-        java.time.OffsetDateTime.now().toString()
 }

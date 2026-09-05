@@ -1,9 +1,7 @@
-import { initDnsOptimizer } from './services/dnsOptimizer';
-initDnsOptimizer();
+import 'dotenv/config';
 
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import path from 'path';
 import { initDatabase } from './db/database';
 import podcastRoutes from './routes/podcasts';
@@ -16,12 +14,11 @@ import { startAutoRefresh } from './services/podcastRefresher';
 import { startAiAdWorker } from './services/aiAdJobs';
 import { logError, logInfo } from './services/serverLogger';
 
-dotenv.config();
-
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
 
 app.disable('etag');
+app.disable('x-powered-by');
 
 // Middleware
 app.use(cors());
@@ -32,6 +29,8 @@ app.use((req, res, next) => {
         return;
     }
 
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     const startedAt = process.hrtime.bigint();
     res.on('finish', () => {
         const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
@@ -62,7 +61,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/stats', statsRoutes);
 
 // Health check
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
 });
 
@@ -118,7 +117,7 @@ try {
         logInfo('server_started', {
             port: PORT,
             nodeEnv: process.env.NODE_ENV || 'development',
-            networkUrl: `http://192.168.1.100:${PORT}`,
+            listenAddress: '0.0.0.0',
         });
 
         scheduleEpisodeSearchBootstrap();

@@ -442,5 +442,3 @@ export const statsApi = {
         return response.data;
     },
 };
-
-export default api;

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   app:
     container_name: podsi_app
@@ -12,7 +10,6 @@ services:
     #   - "3001:3001"
     environment:
       - PORT=3001
-      - JWT_SECRET=${JWT_SECRET:-change-this-secret-in-production}
       - MEILI_HOST=http://meilisearch:7700
       - MEILI_API_KEY=${MEILI_API_KEY:-podsi-meili-master-key}
       - NODE_ENV=production

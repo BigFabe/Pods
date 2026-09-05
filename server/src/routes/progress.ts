@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { dbRun, dbGet } from '../db/database';
+import { positiveIdParam } from '../services/requestValidation';
 import {
     getProcessedSyncMutation,
     ProgressMutationAck,
@@ -20,6 +21,7 @@ import {
 } from '../services/playbackSettings';
 
 const router = Router();
+router.param('episodeId', positiveIdParam);
 const INITIAL_LISTENING_CAP_SECONDS = 30;
 const MAX_LISTENED_DELTA_PER_MUTATION_SECONDS = 30;
 const MAX_EFFECTIVE_PLAYBACK_RATE = 3;
@@ -36,7 +38,17 @@ router.post('/save', (req: Request, res: Response) => {
             clientUpdatedAt,
             deviceId,
             sessionId,
-        } = req.body;
+        } = req.body || {};
+        if (!Number.isSafeInteger(episodeId) || episodeId <= 0
+            || typeof currentTime !== 'number' || !Number.isFinite(currentTime) || currentTime < 0
+            || (duration !== undefined && (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0))
+            || [clientMutationId, deviceId, sessionId].some(value => value != null && (typeof value !== 'string' || value.length > 200))
+            || (clientUpdatedAt != null && (typeof clientUpdatedAt !== 'string' || !Number.isFinite(Date.parse(clientUpdatedAt))))) {
+            return res.status(400).json({ error: 'Invalid progress mutation' });
+        }
+        if (!dbGet('SELECT id FROM episodes WHERE id = ?', [episodeId])) {
+            return res.status(404).json({ error: 'Episode not found' });
+        }
         const updatedAt = new Date().toISOString();
         const duplicateAck = getProcessedSyncMutation<ProgressMutationAck>(clientMutationId);
 
@@ -61,7 +73,7 @@ router.post('/save', (req: Request, res: Response) => {
         const resolution = resolveProgressMutation(existing ?? null, deletedProgress?.deleted_at ?? null, {
             currentTime,
             duration,
-            completed: isCompletionThresholdReached(currentTime, duration, completionThresholdPercent),
+            completed: isCompletionThresholdReached(currentTime, duration || existing?.duration, completionThresholdPercent),
             clientUpdatedAt,
             deviceId,
             sessionId,

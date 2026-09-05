@@ -8,6 +8,7 @@ import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image
 import { parseChaptersJson, EpisodeChapter } from '../../utils/formatting';
 import { lockBodyScroll } from '../../utils/scrollLock';
 import ProgressiveImage from '../Common/ProgressiveImage';
+import Description from '../Common/Description';
 import './Player.css';
 
 export default function AudioPlayer() {
@@ -451,7 +452,7 @@ export default function AudioPlayer() {
 
                         <div className="player-description-content">
                             {currentEpisode.description ? (
-                                <div dangerouslySetInnerHTML={{ __html: currentEpisode.description }} />
+                                <Description>{currentEpisode.description}</Description>
                             ) : (
                                 <p className="player-description-empty">{t('player.descriptionEmpty')}</p>
                             )}

@@ -79,15 +79,6 @@ export function formatRelativeDate(dateString: string, locale: SupportedLocale =
     });
 }
 
-export function formatFullDate(dateString: string, locale: SupportedLocale = 'de-DE'): string {
-    const date = new Date(dateString);
-    return date.toLocaleDateString(locale, {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-    });
-}
-
 export function getProgress(currentTime?: number, duration?: number): number {
     if (!currentTime || !duration || duration === 0) return 0;
     return Math.min(100, (currentTime / duration) * 100);

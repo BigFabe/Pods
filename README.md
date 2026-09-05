@@ -1,16 +1,16 @@
-# 🎧 Podsi
+# Podsi
 
-Ein moderner, serverseitiger Podcast-Client mit Cloud-Synchronisation. Perfekt für die Nutzung auf mehreren Geräten, inklusive Smartphones.
+Single-User-Podcastclient mit React-Weboberfläche, Android-App und gemeinsamem Hörfortschritt auf einem Node.js-/SQLite-Server.
+
+**Zugriff:** Die Anwendung hat keine eigene Authentifizierung. Sie ist für ein privates Netz bzw. einen vorgeschalteten Zugriffsschutz gedacht; die bestehende Instanz wird über Tailscale erreicht. Eine gesetzte `JWT_SECRET`-Variable bietet keinen Schutz.
 
 ## Features
 
-- ✅ **Podcast-Verwaltung**: Abonniere Podcasts per RSS Feed
-- ✅ **Podcast-Charts**: Entdecke Top-Podcasts nach Land und Kategorie
-- ✅ **Cloud-Sync**: Alle Daten (Podcasts, Hörfortschritt) werden serverseitig gespeichert
-- ✅ **Einfach**: Keine Benutzerverwaltung oder Passwörter - einfach starten und loslegen
-- ✅ **Moderne Benutzeroberfläche**: Dunkles Theme mit vibranten Akzenten und Glassmorphismus
-- ✅ **Audio-Player**: Vollwertiger Player mit Geschwindigkeitssteuerung und automatischem Fortschritts-Speichern
-- ✅ **Docker-Deployment**: Einfaches Deployment mit Docker Compose
+- RSS-Abonnements und Podcast-Charts nach Land und Kategorie
+- Gemeinsame Bibliothek, „Später hören“ und Hörfortschritt
+- Webplayer und Android-Wiedergabe mit Geschwindigkeitssteuerung
+- Optionaler KI-Werbeschnitt vor der Veröffentlichung neuer Folgen
+- Deployment über Docker Compose
 
 ## Tech Stack
 
@@ -28,7 +28,7 @@ Ein moderner, serverseitiger Podcast-Client mit Cloud-Synchronisation. Perfekt f
 ## Installation & Entwicklung
 
 ### Voraussetzungen
-- Node.js 20 oder höher
+- Node.js 24 LTS
 - npm
 
 ### Lokale Entwicklung
@@ -36,7 +36,7 @@ Ein moderner, serverseitiger Podcast-Client mit Cloud-Synchronisation. Perfekt f
 #### Backend starten
 ```bash
 cd server
-npm install
+npm ci
 npm run dev
 ```
 
@@ -45,7 +45,7 @@ Der Backend-Server läuft auf `http://localhost:3001`
 #### Frontend starten
 ```bash
 cd client
-npm install
+npm ci
 npm run dev
 ```
 
@@ -54,17 +54,14 @@ Das Frontend läuft auf `http://localhost:3000`
 ### Mit Docker deployen
 
 ```bash
-# JWT Secret setzen (optional, wird sonst automatisch generiert)
-export JWT_SECRET=dein-geheimes-secret
-
 # Starten
-docker-compose up -d
+docker compose up -d
 
 # Logs anzeigen
-docker-compose logs -f
+docker compose logs -f
 
 # Stoppen
-docker-compose down
+docker compose down
 ```
 
 Die Anwendung ist dann unter `http://localhost` erreichbar.
@@ -111,8 +108,15 @@ Für ausgewählte Podcasts gilt:
 cd server
 npm test  # isolierte SQLite-Datenbank, simulierte KI-Dienste, echtes ffmpeg/ffprobe
 cd ../client
+npm test
 npm run build
+cd ../android
+./gradlew assembleRelease testReleaseUnitTest
 ```
+
+Details zu Befunden, Änderungen und verbleibenden Grenzen: [AUDIT.md](AUDIT.md).
+
+Android speichert Hörfortschritt bei Netzwerkfehlern lokal und versucht den Upload erneut. Server-Deltas und verspätete Upload-Antworten dürfen neue lokale Änderungen nicht überschreiben. Deabonnieren, „Später hören“ und Zurücksetzen benötigen dagegen eine erfolgreiche Serverantwort; Fehler werden angezeigt, statt nur lokal einen Erfolg vorzutäuschen. Der Episoden-Sync verwendet mit aktuellen Servern ID-Cursor, mit älteren Servern weiterhin Offset-Seiten.
 
 Die Tests decken u. a. Zurückhalten in Listen/Suche/Sync, atomare Veröffentlichung, Fehler/Wiederholung, Feed-Refresh, einmaligen Download, Schnittprüfung und HTTP-Range-Streaming ab. Sie ersetzen keinen Qualitätstest mit dem tatsächlich konfigurierten KI-Anbieter.
 
@@ -121,17 +125,17 @@ Die Tests decken u. a. Zurückhalten in Listen/Suche/Sync, atomare Veröffentlic
 ### Auf eigenem Server
 
 1. Repository klonen
-2. `.env` Dateien anpassen (besonders `JWT_SECRET` ändern!)
+2. Zugriffsschutz des Netzes/Reverse-Proxys sicherstellen und `.env` anpassen (insbesondere `MEILI_API_KEY`).
 3. Docker Compose starten:
    ```bash
-   docker-compose up -d
+   docker compose up -d
    ```
 
 ### Tipps
 
 - **HTTPS**: Verwende einen Reverse Proxy wie Traefik oder nginx mit Let's Encrypt
 - **Backups**: Die SQLite Datenbank liegt in `server/data/podcast.db` bzw. im Docker Volume `podcast-data`
-- **Logs**: Nutze `docker-compose logs` um Fehler zu debuggen
+- **Logs**: Nutze `docker compose logs` zur Diagnose.
 
 ## API Dokumentation
 
@@ -151,10 +155,3 @@ Die Tests decken u. a. Zurückhalten in Listen/Suche/Sync, atomare Veröffentlic
 ## Lizenz
 
 MIT
-
-## Entwickelt mit
-
-- ❤️ und modernem TypeScript
-- 🎨 Inspiriert von zeitgemäßen Podcast-Apps
-- 🚀 Optimiert für Performance und User Experience
-# Pods

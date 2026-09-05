@@ -18,9 +18,6 @@ interface ProgressRepository {
     /** Fetch latest progress from server for a specific episode */
     suspend fun fetchProgressFromServer(episodeId: Int): Progress?
 
-    /** Fetch progress for all in-progress episodes from server */
-    suspend fun syncAllProgressFromServer()
-
     /** Reset progress for an episode (set to 0 and sync with server) */
     suspend fun resetProgress(episodeId: Int)
 

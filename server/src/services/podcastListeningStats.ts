@@ -26,8 +26,8 @@ export function getPodcastListeningStats(): PodcastListeningStatsResponse {
             SELECT 
                 e.id as episode_id,
                 e.podcast_id,
-                MAX(
-                    COALESCE(ea.act_sec, 0),
+                COALESCE(
+                    ea.act_sec,
                     CASE WHEN prog.completed = 1 THEN COALESCE(prog.duration, 0) ELSE COALESCE(prog.current_time, 0) END
                 ) as listened_sec
             FROM episodes e

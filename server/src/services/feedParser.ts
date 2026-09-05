@@ -1,5 +1,7 @@
 import Parser from 'rss-parser';
 import { logError } from './serverLogger';
+import { safeRemoteFetch, readResponseWithLimit } from './safeRemoteFetch';
+import { mapConcurrent } from './mapConcurrent';
 
 interface PodcastFeed {
     title: string;
@@ -43,11 +45,19 @@ const parser = new Parser({
 export async function parsePodcastFeed(feedUrl: string): Promise<PodcastFeed> {
     const startedAt = Date.now();
     try {
-        const feed = await parser.parseURL(feedUrl);
+        const response = await safeRemoteFetch(feedUrl, {
+            headers: { 'User-Agent': 'Pods feed reader/1.0', Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' },
+        });
+        if (!response.ok) {
+            await response.body?.cancel();
+            throw new Error(`Feed request failed (HTTP ${response.status})`);
+        }
+        const xml = Buffer.from(await readResponseWithLimit(response, 20 * 1024 * 1024)).toString('utf8');
+        const feed = await parser.parseString(xml);
 
         const episodes = (
-            await Promise.all(
-                feed.items.map(async item => {
+            await mapConcurrent(
+                feed.items.filter(item => item.enclosure?.url), 4, async item => {
                     // Extract episode image - can be in various formats
                     let episodeImage: string | undefined;
                     const itunesImage = (item as any).itunesImage;
@@ -62,19 +72,19 @@ export async function parsePodcastFeed(feedUrl: string): Promise<PodcastFeed> {
                     const chapters = await extractChapters(item, description);
 
                     return {
-                        guid: item.guid || item.link || '',
+                        guid: item.guid || item.enclosure!.url || item.link || '',
                         title: item.title || 'Untitled',
                         description,
                         audioUrl: item.enclosure?.url || '',
                         imageUrl: episodeImage,
                         duration: parseDuration(item.duration),
                         fileSizeBytes: parseFileSize(item.enclosure?.length),
-                        pubDate: item.pubDate ? new Date(item.pubDate) : undefined,
+                        pubDate: item.pubDate && Number.isFinite(Date.parse(item.pubDate)) ? new Date(item.pubDate) : undefined,
                         chaptersJson: chapters.length > 0 ? JSON.stringify(chapters) : undefined,
                     };
-                })
+                }
             )
-        ).filter(ep => ep.audioUrl); // Only include episodes with audio
+        ).filter(ep => /^https?:\/\//i.test(ep.audioUrl)); // Only include episodes with audio
 
         return {
             title: feed.title || 'Unknown Podcast',
@@ -115,7 +125,7 @@ async function extractFeedChapters(item: any): Promise<EpisodeChapter[]> {
     const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     try {
-        const response = await fetch(chaptersUrl, {
+        const response = await safeRemoteFetch(chaptersUrl, {
             signal: controller.signal,
             headers: {
                 Accept: 'application/json, application/json+chapters, */*',
@@ -123,10 +133,11 @@ async function extractFeedChapters(item: any): Promise<EpisodeChapter[]> {
         });
 
         if (!response.ok) {
+            await response.body?.cancel();
             return [];
         }
 
-        const payload = await response.json();
+        const payload = JSON.parse(Buffer.from(await readResponseWithLimit(response, 1024 * 1024)).toString('utf8'));
         return parseJsonChapterPayload(payload);
     } catch {
         return [];
@@ -404,19 +415,8 @@ function normalizeChapters(chapters: EpisodeChapter[]): EpisodeChapter[] {
 }
 
 function parseDuration(duration?: string): number | undefined {
-    if (!duration) return undefined;
-
-    // Handle HH:MM:SS or MM:SS format
-    const parts = duration.split(':').map(Number);
-    if (parts.length === 3) {
-        return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    } else if (parts.length === 2) {
-        return parts[0] * 60 + parts[1];
-    }
-
-    // Handle seconds as number
-    const seconds = parseInt(duration);
-    return isNaN(seconds) ? undefined : seconds;
+    const seconds = parseTimestamp(duration);
+    return seconds !== null && Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : undefined;
 }
 
 function parseFileSize(length?: string | number): number | undefined {

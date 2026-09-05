@@ -9,6 +9,7 @@ import { getPlaybackDeviceId } from '../../utils/playbackIdentity';
 import { isAdFree } from '../../utils/adBlocker';
 import { lockBodyScroll } from '../../utils/scrollLock';
 import ProgressiveImage from '../Common/ProgressiveImage';
+import Description from '../Common/Description';
 import AiAdSkippingDebugModal from '../Settings/AiAdSkippingDebugModal';
 import './EpisodeDescriptionModal.css';
 
@@ -250,7 +251,7 @@ export default function EpisodeDescriptionModal({
 
                 <div className="description-content">
                     {episode.description ? (
-                        <div dangerouslySetInnerHTML={{ __html: episode.description }} />
+                        <Description>{episode.description}</Description>
                     ) : (
                         <p className="description-empty">{t('common.noDescription')}</p>
                     )}
