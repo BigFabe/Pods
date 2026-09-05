@@ -61,7 +61,8 @@ class SetupViewModel @Inject constructor(
                 settingsRepository.setServerUrl(url)
                 _uiState.update {
                     it.copy(
-                        loadingMessage = context.getString(R.string.setup_loading_initial_sync)
+                        loadingMessage = context.getString(R.string.setup_syncing),
+                        progressFraction = 0f
                     )
                 }
                 runCatching { languageSettingsRepository.refreshAppLanguage() }
@@ -88,7 +89,7 @@ class SetupViewModel @Inject constructor(
                             progressFraction = fraction,
                             progressText = progText,
                             etaText = eta,
-                            loadingMessage = context.getString(R.string.setup_loading_initial_sync)
+                            loadingMessage = context.getString(R.string.setup_syncing)
                         )
                     }
                 }
