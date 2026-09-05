@@ -99,7 +99,8 @@
 
 .listen-later-modal-btn,
 .mark-completed-modal-btn,
-.reset-progress-modal-btn {
+.reset-progress-modal-btn,
+.ai-debug-modal-btn {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
@@ -130,6 +131,11 @@
 .reset-progress-modal-btn:hover {
     color: var(--color-error);
     border-color: var(--color-error);
+}
+
+.ai-debug-modal-btn:hover {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
 }
 
 .description-content {

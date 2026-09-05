@@ -18,6 +18,32 @@ export function formatDuration(seconds: number): string {
     return `${minutes}m`;
 }
 
+export function formatSecondsToTimestamp(seconds: number): string {
+    if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+    const totalSecs = Math.floor(seconds);
+    const hours = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+    if (hours > 0) {
+        return `${hours}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+export function formatExactDuration(seconds: number): string {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+    const totalSecs = Math.round(seconds);
+    const hours = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+
+    const parts: string[] = [];
+    if (hours > 0) parts.push(`${hours}h`);
+    if (mins > 0) parts.push(`${mins}m`);
+    if (secs > 0 || parts.length === 0) parts.push(`${secs}s`);
+    return parts.join(' ');
+}
+
 export function formatTimeLeft(currentTime: number, duration: number, locale: SupportedLocale = 'de-DE'): string {
     const remaining = Math.max(0, duration - currentTime);
 

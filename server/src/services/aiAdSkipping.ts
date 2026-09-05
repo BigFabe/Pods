@@ -7,6 +7,7 @@ import { readResponseWithLimit, safeRemoteFetch } from './safeRemoteFetch';
 export type AiAdSkippingSettings = {
     transcriptionBaseUrl: string;
     transcriptionApiKey: string;
+    transcriptionModel: string;
     llmBaseUrl: string;
     llmApiKey: string;
     llmModel: string;
@@ -19,14 +20,14 @@ type EpisodeForAiAdSkipping = {
     audio_url: string;
 };
 
-type TranscriptSegment = {
+export type TranscriptSegment = {
     id: number;
     start: number;
     end: number;
     text: string;
 };
 
-type AdSegment = {
+export type AdSegment = {
     start: number;
     end: number;
     text: string;
@@ -35,6 +36,7 @@ type AdSegment = {
 export type AiAdSkippingDebugResult = {
     episodeId: number;
     transcript: string;
+    transcriptSegments?: TranscriptSegment[];
     removedAdStrings: string[];
     removedAdSegments: AdSegment[];
     message: string;
@@ -45,7 +47,12 @@ export type AiAdSkippingProcessResult = AiAdSkippingDebugResult & {
     replaced: boolean;
 };
 
-const DEFAULT_TRANSCRIPTION_MODEL = 'whisper-1';
+export type ConnectionTestResult = {
+    success: boolean;
+    transcription: { ok: boolean; message: string };
+    llm: { ok: boolean; message: string };
+};
+
 const MAX_AUDIO_BYTES = 250 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS_FOR_LLM = 120_000;
 const MIN_KEEP_RANGE_SECONDS = 0.25;
@@ -109,6 +116,7 @@ async function analyzeEpisode(settings: AiAdSkippingSettings, episode: EpisodeFo
     return {
         episodeId: episode.id,
         transcript: transcription.transcript,
+        transcriptSegments: transcription.segments,
         removedAdStrings: detection.removedAdStrings,
         removedAdSegments: detection.removedAdSegments,
     };
@@ -118,6 +126,7 @@ function validateSettings(settings: AiAdSkippingSettings) {
     const missing: string[] = [];
     if (!settings.transcriptionBaseUrl) missing.push('transcription base URL');
     if (!settings.transcriptionApiKey) missing.push('transcription API key');
+    if (!settings.transcriptionModel) missing.push('transcription model');
     if (!settings.llmBaseUrl) missing.push('LLM base URL');
     if (!settings.llmApiKey) missing.push('LLM API key');
     if (!settings.llmModel) missing.push('LLM model');
@@ -135,20 +144,30 @@ async function transcribeEpisode(
 
     const formData = new FormData();
     formData.append('file', new Blob([audioBuffer], { type: contentType }), audioFileName(episode, contentType));
-    formData.append('model', DEFAULT_TRANSCRIPTION_MODEL);
+    formData.append('model', settings.transcriptionModel.trim());
     formData.append('response_format', 'verbose_json');
     formData.append('timestamp_granularities[]', 'segment');
 
-    const transcriptionResponse = await fetch(endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions'), {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${settings.transcriptionApiKey}`,
-        },
-        body: formData,
-    });
+    let transcriptionResponse: Response;
+    try {
+        transcriptionResponse = await fetch(endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions'), {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${settings.transcriptionApiKey}`,
+            },
+            body: formData,
+            signal: AbortSignal.timeout(400_000),
+        });
+    } catch (err) {
+        if (err instanceof Error && (err.name === 'TimeoutError' || err.message.includes('timeout') || err.message.includes('aborted'))) {
+            throw new Error(`Transkription fehlgeschlagen: Zeitüberschreitung beim Aufruf von ${settings.transcriptionModel} (Timeout nach 6.5 Minuten)`);
+        }
+        throw new Error(`Transkriptions-Verbindung fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    }
 
     if (!transcriptionResponse.ok) {
-        throw new Error(`Transcription request failed (${transcriptionResponse.status}): ${await safeErrorText(transcriptionResponse)}`);
+        const errorDetail = await safeErrorText(transcriptionResponse);
+        throw new Error(`Transkription fehlgeschlagen (${transcriptionResponse.status}): ${errorDetail || transcriptionResponse.statusText}`);
     }
 
     const payload = await transcriptionResponse.json() as {
@@ -163,7 +182,7 @@ async function transcribeEpisode(
             : '';
 
     if (!transcript.trim()) {
-        throw new Error('Transcription response did not contain text');
+        throw new Error('Transkription lieferte keinen Text zurück');
     }
 
     const segments = Array.isArray(payload.segments)
@@ -178,44 +197,86 @@ async function transcribeEpisode(
     return { transcript: transcript.trim(), segments };
 }
 
-async function detectAds(
-    settings: AiAdSkippingSettings,
-    episode: EpisodeForAiAdSkipping,
-    transcript: string,
-    segments: TranscriptSegment[]
-): Promise<{ removedAdStrings: string[]; removedAdSegments: AdSegment[] }> {
-    const transcriptForPrompt = segments.length > 0
-        ? segments.map((segment) => `[${segment.start.toFixed(2)}-${segment.end.toFixed(2)}] ${segment.text}`).join('\n')
-        : transcript;
-    const truncatedTranscript = transcriptForPrompt.length > MAX_TRANSCRIPT_CHARS_FOR_LLM
-        ? transcriptForPrompt.slice(0, MAX_TRANSCRIPT_CHARS_FOR_LLM)
-        : transcriptForPrompt;
+function chunkSegments(segments: TranscriptSegment[], maxDurationSeconds = 900): TranscriptSegment[][] {
+    if (segments.length === 0) return [];
+    const chunks: TranscriptSegment[][] = [];
+    let currentChunk: TranscriptSegment[] = [];
+    let chunkStart = segments[0].start;
 
-    const response = await fetch(endpointUrl(settings.llmBaseUrl, '/chat/completions'), {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${settings.llmApiKey}`,
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            model: settings.llmModel,
-            temperature: 0,
-            response_format: { type: 'json_object' },
-            messages: [
-                {
-                    role: 'system',
-                    content: 'Du findest Werbung/Sponsorings in Podcast-Transkripten. Antworte ausschließlich als JSON-Objekt mit "removedAds": [{"start": number, "end": number, "text": string}] und "removedAdStrings": string[]. Nutze die Zeitstempel aus dem Transkript. Nimm nur Werbung, Sponsoring, Promo-Codes, Eigenwerbung für Produkte/Dienste oder bezahlte Hinweise auf. Keine normalen Podcast-Inhalte entfernen.',
-                },
-                {
-                    role: 'user',
-                    content: `Podcast-Folge: ${episode.title}\n\nTranskript mit Zeitstempeln:\n${truncatedTranscript}`,
-                },
-            ],
-        }),
-    });
+    for (const seg of segments) {
+        if (currentChunk.length > 0 && (seg.end - chunkStart > maxDurationSeconds || currentChunk.length >= 300)) {
+            chunks.push(currentChunk);
+            currentChunk = [];
+            chunkStart = seg.start;
+        }
+        currentChunk.push(seg);
+    }
+
+    if (currentChunk.length > 0) {
+        chunks.push(currentChunk);
+    }
+
+    return chunks;
+}
+
+function chunkText(text: string, maxChars = 25_000): string[] {
+    if (text.length <= maxChars) return [text];
+    const chunks: string[] = [];
+    let cursor = 0;
+    while (cursor < text.length) {
+        let next = cursor + maxChars;
+        if (next < text.length) {
+            const splitPoint = text.lastIndexOf('\n', next);
+            if (splitPoint > cursor + maxChars * 0.7) {
+                next = splitPoint;
+            }
+        }
+        chunks.push(text.slice(cursor, next));
+        cursor = next;
+    }
+    return chunks;
+}
+
+async function detectAdsInPrompt(
+    settings: AiAdSkippingSettings,
+    episodeTitle: string,
+    transcriptPrompt: string
+): Promise<{ removedAdStrings: string[]; removedAdSegments: AdSegment[] }> {
+    let response: Response;
+    try {
+        response = await fetch(endpointUrl(settings.llmBaseUrl, '/chat/completions'), {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${settings.llmApiKey}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                model: settings.llmModel.trim(),
+                temperature: 0,
+                response_format: { type: 'json_object' },
+                messages: [
+                    {
+                        role: 'system',
+                        content: 'Du findest Werbung/Sponsorings in Podcast-Transkripten. Antworte ausschließlich als JSON-Objekt mit "removedAds": [{"start": number, "end": number, "text": string}] und "removedAdStrings": string[]. Nutze die Zeitstempel aus dem Transkript. Nimm nur Werbung, Sponsoring, Promo-Codes, Eigenwerbung für Produkte/Dienste oder bezahlte Hinweise auf. Keine normalen Podcast-Inhalte entfernen.',
+                    },
+                    {
+                        role: 'user',
+                        content: `Podcast-Folge: ${episodeTitle}\n\nTranskript mit Zeitstempeln:\n${transcriptPrompt}`,
+                    },
+                ],
+            }),
+            signal: AbortSignal.timeout(180_000),
+        });
+    } catch (err) {
+        if (err instanceof Error && (err.name === 'TimeoutError' || err.message.includes('timeout') || err.message.includes('aborted'))) {
+            throw new Error(`LLM-Werbeerkennung fehlgeschlagen: Zeitüberschreitung beim Modell ${settings.llmModel} (Timeout nach 3 Minuten)`);
+        }
+        throw new Error(`LLM-Verbindung fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    }
 
     if (!response.ok) {
-        throw new Error(`LLM request failed (${response.status}): ${await safeErrorText(response)}`);
+        const errorText = await safeErrorText(response);
+        throw new Error(`LLM-Anfrage fehlgeschlagen (${response.status}): ${errorText || response.statusText}`);
     }
 
     const payload = await response.json() as {
@@ -227,23 +288,67 @@ async function detectAds(
         ? parseJsonObject(payload.choices[0].message.content)
         : null;
 
-    const removedAdStrings = normalizeAdStrings(payload.removedAdStrings ?? parsedContent?.removedAdStrings);
-    const removedAdSegments = normalizeAdSegments(payload.removedAds ?? parsedContent?.removedAds);
+    return {
+        removedAdStrings: normalizeAdStrings(payload.removedAdStrings ?? parsedContent?.removedAdStrings),
+        removedAdSegments: normalizeAdSegments(payload.removedAds ?? parsedContent?.removedAds),
+    };
+}
+
+async function detectAds(
+    settings: AiAdSkippingSettings,
+    episode: EpisodeForAiAdSkipping,
+    transcript: string,
+    segments: TranscriptSegment[]
+): Promise<{ removedAdStrings: string[]; removedAdSegments: AdSegment[] }> {
+    let results: Array<{ removedAdStrings: string[]; removedAdSegments: AdSegment[] }> = [];
+
+    if (segments.length > 0) {
+        const chunks = chunkSegments(segments, 900); // 15 min chunks
+        results = await Promise.all(chunks.map(async (chunk) => {
+            const chunkText = chunk.map((s) => `[${s.start.toFixed(2)}-${s.end.toFixed(2)}] ${s.text}`).join('\n');
+            return detectAdsInPrompt(settings, episode.title, chunkText);
+        }));
+    } else {
+        const chunks = chunkText(transcript, 25_000);
+        results = await Promise.all(chunks.map((chunk) => {
+            return detectAdsInPrompt(settings, episode.title, chunk);
+        }));
+    }
+
+    const allRemovedAdStrings: string[] = [];
+    const allRemovedAdSegments: AdSegment[] = [];
+    for (const r of results) {
+        allRemovedAdStrings.push(...r.removedAdStrings);
+        allRemovedAdSegments.push(...r.removedAdSegments);
+    }
+
+    const uniqueStrings = normalizeAdStrings(allRemovedAdStrings);
+    const mergedSegments = mergeSegments(allRemovedAdSegments);
 
     return {
-        removedAdStrings: removedAdStrings.length > 0
-            ? removedAdStrings
-            : removedAdSegments.map((segment) => segment.text).filter(Boolean),
-        removedAdSegments,
+        removedAdStrings: uniqueStrings.length > 0
+            ? uniqueStrings
+            : mergedSegments.map((segment) => segment.text).filter(Boolean),
+        removedAdSegments: mergedSegments,
     };
 }
 
 async function downloadAudio(audioUrl: string): Promise<{ audioBuffer: ArrayBuffer; contentType: string }> {
-    const audioResponse = await safeRemoteFetch(audioUrl, {
-        headers: { 'User-Agent': 'Pods AI ad skipping/1.0' },
-    });
+    let audioResponse: Response;
+    try {
+        audioResponse = await safeRemoteFetch(audioUrl, {
+            headers: { 'User-Agent': 'Pods AI ad skipping/1.0' },
+            signal: AbortSignal.timeout(300_000),
+        });
+    } catch (err) {
+        if (err instanceof Error && (err.name === 'TimeoutError' || err.message.includes('timeout') || err.message.includes('aborted'))) {
+            throw new Error('Audio-Download fehlgeschlagen: Zeitüberschreitung beim Herunterladen der Episode (Timeout nach 5 Minuten)');
+        }
+        throw new Error(`Audio-Download fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
     if (!audioResponse.ok) {
-        throw new Error(`Failed to download episode audio (${audioResponse.status})`);
+        throw new Error(`Audio-Download fehlgeschlagen mit HTTP ${audioResponse.status}`);
     }
 
     const audioBuffer = await readResponseWithLimit(audioResponse, MAX_AUDIO_BYTES);
@@ -415,6 +520,101 @@ function endpointUrl(baseUrl: string, suffix: string): string {
 function audioFileName(episode: EpisodeForAiAdSkipping, contentType: string): string {
     const extension = contentType.includes('mp4') ? 'm4a' : contentType.includes('wav') ? 'wav' : 'mp3';
     return `episode-${episode.id}.${extension}`;
+}
+
+function createTestSilentWav(): Buffer {
+    const sampleRate = 16000;
+    const numSamples = sampleRate; // 1 second
+    const buffer = Buffer.alloc(44 + numSamples * 2);
+    buffer.write('RIFF', 0);
+    buffer.writeUInt32LE(36 + numSamples * 2, 4);
+    buffer.write('WAVE', 8);
+    buffer.write('fmt ', 12);
+    buffer.writeUInt32LE(16, 16);
+    buffer.writeUInt16LE(1, 20); // PCM
+    buffer.writeUInt16LE(1, 22); // Mono
+    buffer.writeUInt32LE(sampleRate, 24);
+    buffer.writeUInt32LE(sampleRate * 2, 28);
+    buffer.writeUInt16LE(2, 32);
+    buffer.writeUInt16LE(16, 34);
+    buffer.write('data', 36);
+    buffer.writeUInt32LE(numSamples * 2, 40);
+    return buffer;
+}
+
+export async function testAiAdSkippingConnection(settings: Partial<AiAdSkippingSettings>): Promise<ConnectionTestResult> {
+    let transcriptionOk = false;
+    let transcriptionMessage = '';
+    let llmOk = false;
+    let llmMessage = '';
+
+    // 1. Test Transcription
+    if (!settings.transcriptionBaseUrl || !settings.transcriptionApiKey || !settings.transcriptionModel) {
+        transcriptionMessage = 'Transkriptions-Base-URL, API-Key und Modell sind erforderlich.';
+    } else {
+        try {
+            const silentWav = createTestSilentWav();
+            const formData = new FormData();
+            formData.append('file', new Blob([silentWav], { type: 'audio/wav' }), 'test.wav');
+            formData.append('model', settings.transcriptionModel.trim());
+
+            const res = await fetch(endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions'), {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${settings.transcriptionApiKey}`,
+                },
+                body: formData,
+                signal: AbortSignal.timeout(20_000),
+            });
+
+            if (!res.ok) {
+                const errText = await safeErrorText(res);
+                transcriptionMessage = `Fehler (${res.status}): ${errText || res.statusText}`;
+            } else {
+                transcriptionOk = true;
+                transcriptionMessage = `Erfolgreich verbunden (Modell: ${settings.transcriptionModel})`;
+            }
+        } catch (err) {
+            transcriptionMessage = err instanceof Error ? err.message : String(err);
+        }
+    }
+
+    // 2. Test LLM
+    if (!settings.llmBaseUrl || !settings.llmApiKey || !settings.llmModel) {
+        llmMessage = 'LLM-Base-URL, API-Key und Modell sind erforderlich.';
+    } else {
+        try {
+            const res = await fetch(endpointUrl(settings.llmBaseUrl, '/chat/completions'), {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${settings.llmApiKey}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    model: settings.llmModel.trim(),
+                    messages: [{ role: 'user', content: 'Ping' }],
+                    max_tokens: 5,
+                }),
+                signal: AbortSignal.timeout(20_000),
+            });
+
+            if (!res.ok) {
+                const errText = await safeErrorText(res);
+                llmMessage = `Fehler (${res.status}): ${errText || res.statusText}`;
+            } else {
+                llmOk = true;
+                llmMessage = `Erfolgreich verbunden (Modell: ${settings.llmModel})`;
+            }
+        } catch (err) {
+            llmMessage = err instanceof Error ? err.message : String(err);
+        }
+    }
+
+    return {
+        success: transcriptionOk && llmOk,
+        transcription: { ok: transcriptionOk, message: transcriptionMessage },
+        llm: { ok: llmOk, message: llmMessage },
+    };
 }
 
 async function safeErrorText(response: Response): Promise<string> {

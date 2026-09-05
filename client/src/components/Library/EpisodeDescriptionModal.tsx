@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Bookmark, BookmarkCheck, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { X, Bookmark, BookmarkCheck, RotateCcw, CheckCircle2, Scissors } from 'lucide-react';
 import { podcastsApi, progressApi } from '../../services/api';
 import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { getPlaybackDeviceId } from '../../utils/playbackIdentity';
 import ProgressiveImage from '../Common/ProgressiveImage';
+import AiAdSkippingDebugModal from '../Settings/AiAdSkippingDebugModal';
 import './EpisodeDescriptionModal.css';
 
 interface Props {
@@ -40,6 +41,7 @@ export default function EpisodeDescriptionModal({
     const [isLoading, setIsLoading] = useState(initialIsInListenLater === undefined);
     const [isCompleted, setIsCompleted] = useState(episode.completed || false);
     const [isUpdatingProgress, setIsUpdatingProgress] = useState(false);
+    const [showAiDebugModal, setShowAiDebugModal] = useState(false);
     const [hasProgress, setHasProgress] = useState(
         (episode.current_time && episode.current_time > 0) || episode.completed || false
     );
@@ -234,6 +236,15 @@ export default function EpisodeDescriptionModal({
                                         <span>{t('episodeModal.resetProgress')}</span>
                                     </button>
                                 )}
+
+                                <button
+                                    className="btn btn-secondary ai-debug-modal-btn"
+                                    onClick={() => setShowAiDebugModal(true)}
+                                    title={t('episodeModal.debugAi')}
+                                >
+                                    <Scissors size={18} />
+                                    <span>{t('episodeModal.debugAi')}</span>
+                                </button>
                             </div>
                         ) : null}
                     </div>
@@ -247,6 +258,15 @@ export default function EpisodeDescriptionModal({
                     )}
                 </div>
             </div>
+
+            {showAiDebugModal && (
+                <AiAdSkippingDebugModal
+                    onClose={() => setShowAiDebugModal(false)}
+                    initialPodcastId={episode.podcast_id}
+                    initialEpisodeId={episode.id}
+                    initialEpisode={episode}
+                />
+            )}
         </div>
     );
 }

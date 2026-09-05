@@ -113,7 +113,7 @@ if (process.env.NODE_ENV === 'production') {
 try {
     initDatabase();
 
-    app.listen(PORT, '0.0.0.0', () => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
         logInfo('server_started', {
             port: PORT,
             nodeEnv: process.env.NODE_ENV || 'development',
@@ -125,6 +125,8 @@ try {
         // Start automatic podcast refresh
         startAutoRefresh();
     });
+    server.timeout = 600_000;
+    server.keepAliveTimeout = 65_000;
 } catch (error) {
     logError('server_init_failed', error);
     process.exit(1);

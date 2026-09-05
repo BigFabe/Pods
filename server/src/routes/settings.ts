@@ -19,6 +19,7 @@ import {
     debugAiAdSkippingEpisode,
     getProcessedAudioPath,
     processAiAdSkippingEpisode,
+    testAiAdSkippingConnection,
 } from '../services/aiAdSkipping';
 
 const router = Router();
@@ -33,6 +34,7 @@ type AppLanguage = 'de' | 'en';
 type AiAdSkippingSettings = {
     transcriptionBaseUrl: string;
     transcriptionApiKey: string;
+    transcriptionModel: string;
     llmBaseUrl: string;
     llmApiKey: string;
     llmModel: string;
@@ -42,6 +44,7 @@ type AiAdSkippingSettings = {
 const DEFAULT_AI_AD_SKIPPING_SETTINGS: AiAdSkippingSettings = {
     transcriptionBaseUrl: '',
     transcriptionApiKey: '',
+    transcriptionModel: '',
     llmBaseUrl: '',
     llmApiKey: '',
     llmModel: '',
@@ -95,6 +98,7 @@ function normalizeAiAdSkippingSettings(value: unknown): AiAdSkippingSettings {
     return {
         transcriptionBaseUrl: normalizeStringSetting(settings.transcriptionBaseUrl),
         transcriptionApiKey: normalizeStringSetting(settings.transcriptionApiKey),
+        transcriptionModel: normalizeStringSetting(settings.transcriptionModel),
         llmBaseUrl: normalizeStringSetting(settings.llmBaseUrl),
         llmApiKey: normalizeStringSetting(settings.llmApiKey),
         llmModel: normalizeStringSetting(settings.llmModel),
@@ -267,6 +271,22 @@ router.get('/ai-ad-skipping/audio/:fileName', (req: Request, res: Response) => {
     });
 });
 
+router.post('/ai-ad-skipping/test-connection', async (req: Request, res: Response) => {
+    try {
+        const stored = getAiAdSkippingSettings();
+        const incoming = req.body && typeof req.body === 'object' ? req.body : {};
+        const mergedSettings = {
+            ...stored,
+            ...incoming,
+        };
+
+        const result = await testAiAdSkippingConnection(mergedSettings);
+        res.json(result);
+    } catch (error) {
+        handleAiAdSkippingError(error, res, 'Failed to test AI ad skipping connection');
+    }
+});
+
 router.post('/ai-ad-skipping/debug-episode', async (req: Request, res: Response) => {
     try {
         const episode = getEpisodeForAiAdSkipping(req.body);
@@ -397,7 +417,8 @@ function handleAiAdSkippingError(error: unknown, res: Response, fallbackMessage:
     }
 
     console.error(fallbackMessage, error);
-    res.status(500).json({ error: error instanceof Error ? error.message : fallbackMessage });
+    const message = error instanceof Error ? error.message : fallbackMessage;
+    res.status(500).json({ error: message });
 }
 
 function parseDeviceIdentity(deviceId: unknown, clientType: unknown): { deviceId: string; clientType: ClientType } | null {

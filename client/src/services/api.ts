@@ -83,15 +83,30 @@ export interface PlaybackSettings {
 export interface AiAdSkippingSettings {
     transcriptionBaseUrl: string;
     transcriptionApiKey: string;
+    transcriptionModel: string;
     llmBaseUrl: string;
     llmApiKey: string;
     llmModel: string;
     podcastIds: number[];
 }
 
+export interface ConnectionTestResult {
+    success: boolean;
+    transcription: { ok: boolean; message: string };
+    llm: { ok: boolean; message: string };
+}
+
+export interface TranscriptSegment {
+    id: number;
+    start: number;
+    end: number;
+    text: string;
+}
+
 export interface AiAdSkippingDebugResult {
     episodeId: number;
     transcript: string;
+    transcriptSegments?: TranscriptSegment[];
     removedAdStrings: string[];
     removedAdSegments: Array<{ start: number; end: number; text: string }>;
     message: string;
@@ -290,6 +305,11 @@ export const aiAdSkippingSettingsApi = {
 
     processEpisode: async (episodeId: number): Promise<AiAdSkippingProcessResult> => {
         const response = await api.post('/settings/ai-ad-skipping/process-episode', { episodeId });
+        return response.data;
+    },
+
+    testConnection: async (settings: Partial<AiAdSkippingSettings>): Promise<ConnectionTestResult> => {
+        const response = await api.post('/settings/ai-ad-skipping/test-connection', settings);
         return response.data;
     }
 };
