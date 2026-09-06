@@ -190,9 +190,9 @@ export default function AudioPlayer() {
     const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
     const sourceImage = currentEpisode.image_url || currentEpisode.podcast_image;
     const episodeImage = getOptimizedImageUrl(sourceImage, 160) || '/icon-192.png';
-    const episodeImageLarge = getOptimizedImageUrl(sourceImage, 400) || episodeImage;
+    const episodeImageLarge = getOptimizedImageUrl(sourceImage, 1200) || episodeImage;
     const episodeImageSrcSet = getOptimizedImageSrcSet(sourceImage, [56, 112, 160]);
-    const episodeImageLargeSrcSet = getOptimizedImageSrcSet(sourceImage, [160, 320, 480, 640]);
+    const episodeImageLargeSrcSet = getOptimizedImageSrcSet(sourceImage, [320, 480, 640, 800, 1200]);
     const listenLaterLabel = isInListenLater ? t('listenLater.remove') : t('listenLater.add');
 
     return (
@@ -312,10 +312,10 @@ export default function AudioPlayer() {
                                     alt={currentEpisode.title}
                                     className="exp-artwork-img"
                                     srcSet={episodeImageLargeSrcSet}
-                                    sizes="(max-width: 520px) calc(100vw - 3rem), 480px"
+                                    sizes="(max-width: 600px) calc(100vw - 3rem), 520px"
                                     decoding="async"
-                                    width={480}
-                                    height={480}
+                                    width={520}
+                                    height={520}
                                 />
                             </div>
                         </div>
