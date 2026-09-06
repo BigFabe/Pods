@@ -6,6 +6,6 @@ Ein wichiger Bestandteil ist der Sync zwischen Server und Androidclient.
 
 Wenn du Änderungen am Androidclient machst, builde direkt die releaseversion und installiere falls Handy verbunden, direkt.
 
-Wenn du Änderungen am Server machst, frage, ob du die laut docker-compose-deploy wichtigen files an fabisserver:/home/fabi/podsi via scp schicken sollst. 
+Wenn du Änderungen am Server oder Webclient machst, übertrage die laut docker-compose-deploy relevanten Dateien direkt an fabisserver:/home/fabi/podsi via scp und baue/starte den Container neu (du musst dafür nicht extra nachfragen). 
 
 Halte die Komplexität niedrig. 
