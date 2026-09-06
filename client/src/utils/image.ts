@@ -46,7 +46,7 @@ function normalizeImageUrl(imageUrl: string | null | undefined): string | undefi
 
 function buildArtworkProxyUrl(sourceUrl: string, preferredSize: number): string {
     const size = clampImageSize(preferredSize);
-    return `${ARTWORK_PROXY_PATH}?url=${encodeURIComponent(sourceUrl)}&size=${size}`;
+    return `${ARTWORK_PROXY_PATH}?url=${encodeURIComponent(sourceUrl)}&size=${size}&v=2`;
 }
 
 export function getOptimizedImageUrl(imageUrl: string | null | undefined, preferredSize: number): string | undefined {

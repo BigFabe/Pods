@@ -42,6 +42,32 @@ const parser = new Parser({
     }
 });
 
+const APPLE_IMAGE_SIZE_PATTERN = /\/\d{2,4}x\d{2,4}bb(?:-\d+)?(?=\.)/i;
+
+function cleanFeedImageUrl(url: string | null | undefined): string | undefined {
+    if (!url) return undefined;
+    try {
+        const parsed = new URL(url.trim());
+        const hostname = parsed.hostname.toLowerCase();
+        if (hostname === 'imgix.net' || hostname.endsWith('.imgix.net')) {
+            parsed.searchParams.delete('max-w');
+            parsed.searchParams.delete('max-h');
+            parsed.searchParams.set('w', '1200');
+            parsed.searchParams.set('h', '1200');
+            parsed.searchParams.set('fit', 'crop');
+            parsed.searchParams.set('auto', 'format,compress');
+            return parsed.toString();
+        }
+        if (hostname === 'mzstatic.com' || hostname.endsWith('.mzstatic.com')) {
+            parsed.pathname = parsed.pathname.replace(APPLE_IMAGE_SIZE_PATTERN, '/1200x1200bb');
+            return parsed.toString();
+        }
+        return parsed.toString();
+    } catch {
+        return url;
+    }
+}
+
 export async function parsePodcastFeed(feedUrl: string): Promise<PodcastFeed> {
     const startedAt = Date.now();
     try {
@@ -76,7 +102,7 @@ export async function parsePodcastFeed(feedUrl: string): Promise<PodcastFeed> {
                         title: item.title || 'Untitled',
                         description,
                         audioUrl: item.enclosure?.url || '',
-                        imageUrl: episodeImage,
+                        imageUrl: cleanFeedImageUrl(episodeImage),
                         duration: parseDuration(item.duration),
                         fileSizeBytes: parseFileSize(item.enclosure?.length),
                         pubDate: item.pubDate && Number.isFinite(Date.parse(item.pubDate)) ? new Date(item.pubDate) : undefined,
@@ -89,7 +115,7 @@ export async function parsePodcastFeed(feedUrl: string): Promise<PodcastFeed> {
         return {
             title: feed.title || 'Unknown Podcast',
             description: feed.description || '',
-            image: feed.image?.url || feed.itunes?.image,
+            image: cleanFeedImageUrl(feed.image?.url || feed.itunes?.image),
             author: feed.itunes?.author || feed.author,
             episodes
         };
