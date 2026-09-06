@@ -52,10 +52,10 @@ export function normalizeSourceUrl(sourceUrl: string): string {
     }
 
     if ((hostname === 'imgix.net' || hostname.endsWith('.imgix.net'))) {
-        parsedUrl.searchParams.delete('w');
-        parsedUrl.searchParams.delete('h');
-        parsedUrl.searchParams.set('max-w', '1200');
-        parsedUrl.searchParams.set('max-h', '1200');
+        parsedUrl.searchParams.delete('max-w');
+        parsedUrl.searchParams.delete('max-h');
+        parsedUrl.searchParams.set('w', '1200');
+        parsedUrl.searchParams.set('h', '1200');
         parsedUrl.searchParams.set('fit', 'crop');
         parsedUrl.searchParams.set('auto', 'format,compress');
     }
