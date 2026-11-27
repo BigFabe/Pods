@@ -68,7 +68,7 @@ router.get('/appearance', (_req: Request, res: Response) => {
 
 router.put('/appearance', (req: Request, res: Response) => {
     try {
-        const { accentColor } = req.body as { accentColor?: string };
+        const { accentColor } = (req.body ?? {}) as { accentColor?: string };
 
         if (!accentColor || typeof accentColor !== 'string') {
             return res.status(400).json({ error: 'Accent color is required' });
@@ -104,7 +104,7 @@ router.get('/language', (_req: Request, res: Response) => {
 
 router.put('/language', (req: Request, res: Response) => {
     try {
-        const { language } = req.body as { language?: unknown };
+        const { language } = (req.body ?? {}) as { language?: unknown };
         const normalizedLanguage = normalizeAppLanguage(language);
 
         if (!normalizedLanguage) {
@@ -137,7 +137,7 @@ router.get('/playback', (_req: Request, res: Response) => {
 
 router.put('/playback', (req: Request, res: Response) => {
     try {
-        const { completionThresholdPercent, defaultPlaybackRate } = req.body as {
+        const { completionThresholdPercent, defaultPlaybackRate } = (req.body ?? {}) as {
             completionThresholdPercent?: unknown;
             defaultPlaybackRate?: unknown;
         };
@@ -227,7 +227,7 @@ router.delete('/ai-ad-skipping/jingle', async (_req: Request, res: Response) => 
     }
 });
 
-router.get('/ai-ad-skipping/audio/:fileName', (req: Request, res: Response) => {
+router.get('/ai-ad-skipping/audio/:fileName', (req: Request<{ fileName: string }>, res: Response) => {
     const filePath = getProcessedAudioPath(req.params.fileName);
     const suffix = `%/api/settings/ai-ad-skipping/audio/${req.params.fileName}`;
     const published = filePath && dbGet('SELECT id FROM episodes WHERE audio_url LIKE ? LIMIT 1', [suffix]);
@@ -326,7 +326,7 @@ router.get('/device-name', (req: Request, res: Response) => {
 
 router.put('/device-name', (req: Request, res: Response) => {
     try {
-        const { deviceId, clientType, deviceName } = req.body as {
+        const { deviceId, clientType, deviceName } = (req.body ?? {}) as {
             deviceId?: unknown;
             clientType?: unknown;
             deviceName?: unknown;

@@ -1,6 +1,6 @@
 package com.podcastclient.di
 
-import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.podcastclient.data.remote.DynamicBaseUrlInterceptor
 import com.podcastclient.data.remote.api.PodcastApiService
 import com.podcastclient.data.remote.api.ProgressApiService

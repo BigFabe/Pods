@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { Sun, Moon, Monitor } from 'lucide-react';
 import { DEFAULT_ACCENT_COLOR, useTheme } from '../../contexts/ThemeContext';
 import { useI18n } from '../../contexts/I18nContext';
@@ -22,7 +23,7 @@ export default function ThemeSwitcher() {
     const { theme, setTheme, accentColor, setAccentColor } = useTheme();
     const { t } = useI18n();
 
-    const options: Array<{ value: 'light' | 'dark' | 'system'; label: string; icon: JSX.Element }> = [
+    const options: Array<{ value: 'light' | 'dark' | 'system'; label: string; icon: ReactElement }> = [
         { value: 'light', label: t('settings.themeLight'), icon: <Sun size={18} /> },
         { value: 'dark', label: t('settings.themeDark'), icon: <Moon size={18} /> },
         { value: 'system', label: t('settings.themeSystem'), icon: <Monitor size={18} /> },

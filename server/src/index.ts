@@ -96,7 +96,7 @@ if (process.env.NODE_ENV === 'production') {
         }
     }));
 
-    app.get('*', (req, res, next) => {
+    app.get('/{*splat}', (req, res, next) => {
         if (req.path === '/api' || req.path.startsWith('/api/')) {
             next();
             return;

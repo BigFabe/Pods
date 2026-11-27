@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.podcastclient.R
 import com.podcastclient.domain.model.EpisodeChapter
 import com.podcastclient.media.PlaybackController
@@ -358,9 +358,17 @@ private fun ProgressSlider(
         playbackState.currentPositionMs.toFloat()
     }
 
+    val maxValue = playbackState.durationMs.toFloat().coerceAtLeast(1f)
+    val sliderState = remember(maxValue) {
+        SliderState(value = 0f, trackRange = 0f..maxValue)
+    }
+    SideEffect {
+        sliderState.value = displayPosition
+    }
+
     Column {
         Slider(
-            value = displayPosition,
+            state = sliderState,
             onValueChange = {
                 isUserDragging = true
                 sliderPosition = it
@@ -369,7 +377,6 @@ private fun ProgressSlider(
                 onSeek(sliderPosition.toLong())
                 isUserDragging = false
             },
-            valueRange = 0f..playbackState.durationMs.toFloat().coerceAtLeast(1f),
             modifier = Modifier.fillMaxWidth(),
             track = { sliderState ->
                 ChapterSliderTrack(
@@ -419,8 +426,8 @@ private fun ChapterSliderTrack(
             .fillMaxWidth()
             .height(4.dp)
     ) {
-        val valueRangeStart = sliderState.valueRange.start
-        val valueRangeEnd = sliderState.valueRange.endInclusive
+        val valueRangeStart = sliderState.trackRange.start
+        val valueRangeEnd = sliderState.trackRange.endInclusive
         val valueRangeSpan = (valueRangeEnd - valueRangeStart).coerceAtLeast(1f)
         val progressFraction = ((sliderState.value - valueRangeStart) / valueRangeSpan).coerceIn(0f, 1f)
         val progressX = size.width * progressFraction

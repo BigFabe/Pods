@@ -53,7 +53,7 @@ abstract class PodcastDatabase : RoomDatabase() {
                     "podcast_client.db"
                 )
                     .addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

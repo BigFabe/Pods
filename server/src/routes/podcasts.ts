@@ -1169,7 +1169,7 @@ router.patch('/:podcastId', (req: Request, res: Response) => {
     try {
         const { podcastId } = req.params;
         const numericPodcastId = Number(podcastId);
-        const { auto_add_listen_later, auto_ad_skipping } = req.body;
+        const { auto_add_listen_later, auto_ad_skipping } = req.body ?? {};
 
         const podcast = dbGet('SELECT * FROM podcasts WHERE id = ?', [numericPodcastId]);
         if (!podcast) {
