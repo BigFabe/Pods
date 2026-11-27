@@ -643,19 +643,11 @@ class PlaybackService : MediaSessionService() {
             seekBy(-SEEK_BACKWARD_MS)
         }
 
-        override fun seekToPreviousWindow() {
-            seekBy(-SEEK_BACKWARD_MS)
-        }
-
         override fun seekToNext() {
             seekBy(SEEK_FORWARD_MS)
         }
 
         override fun seekToNextMediaItem() {
-            seekBy(SEEK_FORWARD_MS)
-        }
-
-        override fun seekToNextWindow() {
             seekBy(SEEK_FORWARD_MS)
         }
 
