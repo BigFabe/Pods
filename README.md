@@ -17,13 +17,13 @@ Selbst gehosteter Single-User-Podcastclient: Node.js-/SQLite-Server, React-Webob
 
 ### Docker (empfohlen)
 
-Für jeden Release wird ein Image nach `ghcr.io/bigfabe/pods` veröffentlicht (`latest`, `X.Y`, `X.Y.Z`).
+Für jeden Release wird ein Image nach `ghcr.io/bigfabe/podsi` veröffentlicht (`latest`, `X.Y`, `X.Y.Z`).
 
 ```yaml
 # docker-compose.yml
 services:
   app:
-    image: ghcr.io/bigfabe/pods:latest
+    image: ghcr.io/bigfabe/podsi:latest
     depends_on: [meilisearch]
     ports:
       - "3001:3001"

@@ -2,7 +2,7 @@ name: Release
 
 # Runs for every release tag (vX.Y.Z), whether pushed via git or created
 # through the GitHub "Draft a new release" UI. Builds and publishes:
-#   - the Docker image to ghcr.io/<owner>/<repo>
+#   - the Docker image to ghcr.io/<owner>/podsi
 #   - the signed Android APK as a GitHub Release asset
 
 on:
@@ -73,7 +73,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository_owner }}/podsi
           tags: |
             type=semver,pattern={{version}},value=${{ needs.resolve.outputs.tag }}
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.resolve.outputs.tag }}
@@ -88,6 +88,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -159,7 +160,7 @@ jobs:
           TAG: ${{ needs.resolve.outputs.tag }}
           APK: ${{ steps.apk.outputs.path }}
           CHECKSUM: ${{ steps.apk.outputs.checksum_path }}
-          IMAGE: ghcr.io/${{ github.repository }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/podsi
         working-directory: .
         run: |
           IMAGE="$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')"
