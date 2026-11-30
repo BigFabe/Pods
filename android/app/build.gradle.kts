@@ -29,28 +29,28 @@ android {
         }
     }
 
-    signingConfigs {
-        create("release") {
-            // Release signing comes from env vars (CI) or the git-ignored
-            // android/keystore.properties (local). Without them, fall back to debug signing.
-            val keystoreProps = Properties().apply {
-                val f = rootProject.file("keystore.properties")
-                if (f.exists()) f.inputStream().use { load(it) }
-            }
-            fun signingValue(env: String, prop: String): String? =
-                System.getenv(env)?.takeIf { it.isNotEmpty() } ?: keystoreProps.getProperty(prop)
+    // Release signing comes from env vars (CI) or the git-ignored
+    // android/keystore.properties (local). Without them, release builds use debug signing.
+    val keystoreProps = Properties().apply {
+        val f = rootProject.file("keystore.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    fun signingValue(env: String, prop: String): String? =
+        System.getenv(env)?.takeIf { it.isNotEmpty() } ?: keystoreProps.getProperty(prop)
 
-            val keystoreFile = file(signingValue("KEYSTORE_FILE", "storeFile") ?: "release.keystore")
-            val storePass = signingValue("KEYSTORE_PASSWORD", "storePassword")
-            if (keystoreFile.exists() && storePass != null) {
-                storeFile = keystoreFile
-                storePassword = storePass
+    val releaseKeystore = file(signingValue("KEYSTORE_FILE", "storeFile") ?: "release.keystore")
+    val releaseStorePassword = signingValue("KEYSTORE_PASSWORD", "storePassword")
+    val hasReleaseSigning = releaseKeystore.exists() && releaseStorePassword != null
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releaseStorePassword
                 keyAlias = signingValue("KEY_ALIAS", "keyAlias") ?: "podsi"
-                keyPassword = signingValue("KEY_PASSWORD", "keyPassword") ?: storePass
+                keyPassword = signingValue("KEY_PASSWORD", "keyPassword") ?: releaseStorePassword
                 enableV1Signing = true
                 enableV2Signing = true
-            } else {
-                initWith(getByName("debug"))
             }
         }
     }
@@ -63,7 +63,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
         }
     }
     compileOptions {
