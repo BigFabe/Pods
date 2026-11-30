@@ -4,8 +4,6 @@ Dies ist ein Monorepo eines Podcastclients. In server/ und client/ finden sich d
 
 Ein wichiger Bestandteil ist der Sync zwischen Server und Androidclient.
 
-Wenn du Änderungen am Androidclient machst, builde direkt die releaseversion und installiere falls Handy verbunden, direkt.
-
-Wenn du Änderungen am Server oder Webclient machst, übertrage die laut docker-compose-deploy relevanten Dateien direkt an fabisserver:/home/fabi/podsi via scp und baue/starte den Container neu (du musst dafür nicht extra nachfragen). 
+Du kannst selbstständig bei größeren Änderungen einen Release auf Github bauen, der autonom Android-APK + Docker Image baut.
 
 Halte die Komplexität niedrig. 

@@ -13,7 +13,8 @@ COPY server/tsconfig.json ./
 RUN npm run build && npm prune --omit=dev
 
 
-FROM node:24-alpine AS client_builder
+# Static web assets are architecture-independent, so build them natively
+FROM --platform=$BUILDPLATFORM node:24-alpine AS client_builder
 
 WORKDIR /app
 
