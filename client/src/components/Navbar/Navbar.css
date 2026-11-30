@@ -117,10 +117,12 @@
     transition: background var(--transition-base), color var(--transition-base);
 }
 
-.navbar-search-submit:hover,
-.navbar-search-clear:hover {
-    background: var(--color-bg-hover);
-    color: var(--color-text-primary);
+@media (hover: hover) and (pointer: fine) {
+    .navbar-search-submit:hover,
+    .navbar-search-clear:hover {
+        background: var(--color-bg-hover);
+        color: var(--color-text-primary);
+    }
 }
 
 .connected-clients {

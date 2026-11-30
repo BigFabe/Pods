@@ -95,9 +95,11 @@
     transition: background var(--transition-base), color var(--transition-base);
 }
 
-.library-sidebar-shortcut:hover {
-    background: var(--color-bg-hover);
-    color: var(--color-text-primary);
+@media (hover: hover) and (pointer: fine) {
+    .library-sidebar-shortcut:hover {
+        background: var(--color-bg-hover);
+        color: var(--color-text-primary);
+    }
 }
 
 .library-sidebar-shortcut-active {
@@ -105,9 +107,11 @@
     color: var(--color-accent);
 }
 
-.library-sidebar-shortcut-active:hover {
-    background: var(--color-accent-light);
-    color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+    .library-sidebar-shortcut-active:hover {
+        background: var(--color-accent-light);
+        color: var(--color-accent);
+    }
 }
 
 .library-sidebar-header {
@@ -126,8 +130,10 @@
     transition: background var(--transition-base), color var(--transition-base);
 }
 
-.library-sidebar-header-link:hover {
-    background: var(--color-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+    .library-sidebar-header-link:hover {
+        background: var(--color-bg-hover);
+    }
 }
 
 .library-sidebar-header-link-active {
@@ -170,19 +176,23 @@
     border: 1px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
 
-.library-sidebar-header-link:hover .library-sidebar-title {
-    color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+    .library-sidebar-header-link:hover .library-sidebar-title {
+        color: var(--color-accent);
+    }
 }
 
 .library-sidebar-header-arrow {
     color: var(--color-text-muted);
-    transition: transform var(--transition-fast), color var(--transition-fast);
+    transition: transform 160ms var(--ease-out), color var(--transition-fast);
     flex-shrink: 0;
 }
 
-.library-sidebar-header-link:hover .library-sidebar-header-arrow {
-    color: var(--color-accent);
-    transform: translateX(3px);
+@media (hover: hover) and (pointer: fine) {
+    .library-sidebar-header-link:hover .library-sidebar-header-arrow {
+        color: var(--color-accent);
+        transform: translateX(3px);
+    }
 }
 
 .library-sidebar-body {
@@ -221,8 +231,10 @@
     transition: background var(--transition-base);
 }
 
-.library-sidebar-podcast:hover {
-    background: var(--color-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+    .library-sidebar-podcast:hover {
+        background: var(--color-bg-hover);
+    }
 }
 
 .library-sidebar-podcast-active {
@@ -230,8 +242,10 @@
     border-left: 2.5px solid var(--color-accent);
 }
 
-.library-sidebar-podcast-active:hover {
-    background: var(--color-accent-light);
+@media (hover: hover) and (pointer: fine) {
+    .library-sidebar-podcast-active:hover {
+        background: var(--color-accent-light);
+    }
 }
 
 .library-sidebar-podcast-active .library-sidebar-name {

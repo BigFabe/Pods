@@ -13,7 +13,7 @@
     overflow: hidden;
     background: var(--color-bg-card);
     border: 1px solid var(--surface-border);
-    transition: transform var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
+    transition: border-color var(--transition-base), box-shadow var(--transition-base);
 }
 
 @supports (content-visibility: auto) {
@@ -23,18 +23,22 @@
     }
 }
 
-.podcast-card:hover {
-    border-color: var(--color-text-muted);
-    box-shadow: var(--shadow-lg);
+@media (hover: hover) and (pointer: fine) {
+    .podcast-card:hover {
+        border-color: var(--color-text-muted);
+        box-shadow: var(--shadow-lg);
+    }
 }
 
 html.browser-firefox .podcast-card {
     transition-property: background, border-color, box-shadow;
 }
 
-html.browser-firefox .podcast-card:hover {
-    transform: none;
-    box-shadow: var(--shadow-md);
+@media (hover: hover) and (pointer: fine) {
+    html.browser-firefox .podcast-card:hover {
+        transform: none;
+        box-shadow: var(--shadow-md);
+    }
 }
 
 .podcast-image {
@@ -116,9 +120,11 @@ html.browser-firefox .episode-list {
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
-.section-list-link:hover {
-    background: var(--color-accent-light);
-    color: var(--color-accent-hover);
+@media (hover: hover) and (pointer: fine) {
+    .section-list-link:hover {
+        background: var(--color-accent-light);
+        color: var(--color-accent-hover);
+    }
 }
 
 /* ─── Episode Row ─── */
@@ -145,8 +151,10 @@ html.browser-firefox .episode-list {
     border-bottom: none;
 }
 
-.episode-row:hover {
-    background: var(--color-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+    .episode-row:hover {
+        background: var(--color-bg-hover);
+    }
 }
 
 .episode-row.playing {
@@ -174,15 +182,21 @@ html.browser-firefox .episode-list {
     justify-content: center;
     color: var(--color-accent-contrast);
     box-shadow: var(--shadow-sm);
-    transition: transform var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+    transition: var(--transition-press), background var(--transition-fast), box-shadow var(--transition-fast);
     flex-shrink: 0;
 }
 
-.play-button-small:hover,
-.play-button-card:hover {
-    transform: scale(1.08);
-    background: var(--color-accent-hover);
-    box-shadow: var(--shadow-md);
+@media (hover: hover) and (pointer: fine) {
+    .play-button-small:hover,
+    .play-button-card:hover {
+        background: var(--color-accent-hover);
+        box-shadow: var(--shadow-md);
+    }
+}
+
+.play-button-small:active,
+.play-button-card:active {
+    transform: scale(0.95);
 }
 
 .play-button-small svg,
@@ -250,9 +264,11 @@ html.browser-firefox .episode-list {
     cursor: pointer;
 }
 
-.episode-info-clickable:hover .episode-title,
-.episode-title-clickable:hover {
-    color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+    .episode-info-clickable:hover .episode-title,
+    .episode-title-clickable:hover {
+        color: var(--color-accent);
+    }
 }
 
 .episode-title {
@@ -292,8 +308,10 @@ html.browser-firefox .episode-list {
     transition: opacity var(--transition-base);
 }
 
-.podcast-name-link:hover {
-    opacity: 0.7;
+@media (hover: hover) and (pointer: fine) {
+    .podcast-name-link:hover {
+        opacity: 0.7;
+    }
 }
 
 .episode-meta-row {
@@ -512,15 +530,26 @@ html.browser-firefox .recent-showcase-media {
     transition: box-shadow var(--transition-base), border-color var(--transition-base);
 }
 
-.recent-showcase-card:hover .recent-showcase-media,
 .recent-showcase-media:focus-within {
     box-shadow: var(--shadow-lg);
     border-color: color-mix(in srgb, var(--color-accent) 40%, var(--surface-border));
 }
 
-html.browser-firefox .recent-showcase-card:hover .recent-showcase-media,
+@media (hover: hover) and (pointer: fine) {
+    .recent-showcase-card:hover .recent-showcase-media {
+        box-shadow: var(--shadow-lg);
+        border-color: color-mix(in srgb, var(--color-accent) 40%, var(--surface-border));
+    }
+}
+
 html.browser-firefox .recent-showcase-media:focus-within {
     transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    html.browser-firefox .recent-showcase-card:hover .recent-showcase-media {
+        transform: none;
+    }
 }
 
 .recent-showcase-card.is-completed .recent-showcase-media {
@@ -631,10 +660,16 @@ html.browser-firefox .recent-showcase-card.is-completed .recent-showcase-image {
     -webkit-backdrop-filter: blur(14px);
 }
 
-.recent-showcase-listen-later-trigger:hover,
 .recent-showcase-listen-later-trigger:focus-visible {
     background: rgba(12, 12, 12, 0.92);
     color: #fff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .recent-showcase-listen-later-trigger:hover {
+        background: rgba(12, 12, 12, 0.92);
+        color: #fff;
+    }
 }
 
 .recent-showcase-listen-later-trigger.active {
@@ -644,11 +679,17 @@ html.browser-firefox .recent-showcase-card.is-completed .recent-showcase-image {
     color: #fff;
 }
 
-.recent-showcase-card:hover .recent-showcase-listen-later-trigger,
 .recent-showcase-media:focus-within .recent-showcase-listen-later-trigger,
 .recent-showcase-card.is-playing .recent-showcase-listen-later-trigger {
     opacity: 1;
     pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .recent-showcase-card:hover .recent-showcase-listen-later-trigger {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 html.browser-firefox .recent-showcase-duration,
@@ -663,8 +704,10 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
     transition-property: opacity, background, border-color;
 }
 
-.recent-showcase-info-trigger:hover {
-    background: rgba(12, 12, 12, 0.92);
+@media (hover: hover) and (pointer: fine) {
+    .recent-showcase-info-trigger:hover {
+        background: rgba(12, 12, 12, 0.92);
+    }
 }
 
 .recent-showcase-details {
@@ -724,8 +767,10 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
     line-height: 1.35;
 }
 
-.recent-showcase-title-button:hover .recent-showcase-title {
-    color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+    .recent-showcase-title-button:hover .recent-showcase-title {
+        color: var(--color-accent);
+    }
 }
 
 .recent-showcase-card.is-completed .recent-showcase-title {
@@ -743,8 +788,10 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
     text-overflow: ellipsis;
 }
 
-.recent-showcase-podcast-button:hover {
-    color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+    .recent-showcase-podcast-button:hover {
+        color: var(--color-accent);
+    }
 }
 
 .recent-showcase-card.is-completed .recent-showcase-podcast-button,
@@ -794,18 +841,22 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
     transition: color var(--transition-base);
 }
 
-.listen-later-remove:hover,
-.listen-later-toggle:hover,
-.reset-progress-btn:hover {
-    color: var(--color-error);
+@media (hover: hover) and (pointer: fine) {
+    .listen-later-remove:hover,
+    .listen-later-toggle:hover,
+    .reset-progress-btn:hover {
+        color: var(--color-error);
+    }
 }
 
 .listen-later-toggle.active {
     color: var(--color-accent);
 }
 
-.listen-later-toggle.active:hover {
-    color: var(--color-accent-hover);
+@media (hover: hover) and (pointer: fine) {
+    .listen-later-toggle.active:hover {
+        color: var(--color-accent-hover);
+    }
 }
 
 /* ─── Episode Overline ─── */

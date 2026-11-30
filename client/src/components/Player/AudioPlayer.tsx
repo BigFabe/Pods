@@ -68,8 +68,11 @@ export default function AudioPlayer() {
         if (isClosingExpanded) return;
         setIsClosingExpanded(true);
         const el = expRef.current;
-        if (el) {
-            const onEnd = () => {
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (el && !reduceMotion) {
+            const onEnd = (e: AnimationEvent) => {
+                // Ignore animations bubbling up from children (e.g. background fade)
+                if (e.target !== el) return;
                 setIsExpandedPlayerOpen(false);
                 setIsClosingExpanded(false);
                 el.removeEventListener('animationend', onEnd);

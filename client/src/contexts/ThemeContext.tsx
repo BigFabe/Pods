@@ -218,6 +218,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
         // Add new theme class
         root.classList.add(`theme-${effectiveTheme}`);
+
+        // Keep the status bar / browser chrome in sync with a manually chosen theme
+        const barColor = effectiveTheme === 'dark' ? '#161616' : '#ffffff';
+        document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
+            meta.content = barColor;
+        });
     }, [effectiveTheme]);
 
     useEffect(() => {

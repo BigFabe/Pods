@@ -40,9 +40,11 @@
     transition: color var(--transition-base), border-color var(--transition-base), background var(--transition-base);
 }
 
-.theme-option:hover {
-    color: var(--color-text-primary);
-    border-color: var(--color-text-muted);
+@media (hover: hover) and (pointer: fine) {
+    .theme-option:hover {
+        color: var(--color-text-primary);
+        border-color: var(--color-text-muted);
+    }
 }
 
 .theme-option.active {
@@ -104,12 +106,17 @@
     border-radius: var(--radius-md);
     border: 1px solid var(--surface-border);
     cursor: pointer;
-    transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+    transition: var(--transition-press), box-shadow var(--transition-fast), border-color var(--transition-fast);
 }
 
-.accent-swatch:hover {
-    transform: translateY(-1px);
-    border-color: var(--color-text-muted);
+@media (hover: hover) and (pointer: fine) {
+    .accent-swatch:hover {
+        border-color: var(--color-text-muted);
+    }
+}
+
+.accent-swatch:active {
+    transform: scale(0.95);
 }
 
 .accent-swatch.active {

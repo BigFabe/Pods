@@ -1,6 +1,10 @@
 package com.podcastclient.ui.screens.player
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.podcastclient.ui.theme.pressableClickable
+import com.podcastclient.ui.theme.pressScale
+import com.podcastclient.ui.theme.Motion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -291,7 +295,7 @@ private fun EpisodeFlipCard(
 ) {
     val rotationY by animateFloatAsState(
         targetValue = if (showDescription) 180f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 400, easing = Motion.EaseInOut),
         label = "episodeFlip"
     )
     val density = LocalDensity.current
@@ -301,7 +305,7 @@ private fun EpisodeFlipCard(
         modifier = Modifier
             .size(size)
             .clip(shape)
-            .clickable(onClick = onToggle)
+            .pressableClickable(pressedScale = 0.98f, onClick = onToggle)
             .graphicsLayer {
                 this.rotationY = rotationY
                 cameraDistance = 18f * density.density
@@ -520,6 +524,12 @@ private fun PlaybackControls(
     onNextChapter: () -> Unit,
     onSpeedClick: () -> Unit
 ) {
+    val speedSource = remember { MutableInteractionSource() }
+    val rewindSource = remember { MutableInteractionSource() }
+    val playSource = remember { MutableInteractionSource() }
+    val forwardSource = remember { MutableInteractionSource() }
+    val chapterSource = remember { MutableInteractionSource() }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -527,7 +537,8 @@ private fun PlaybackControls(
     ) {
         IconButton(
             onClick = onSpeedClick,
-            modifier = Modifier.size(52.dp)
+            interactionSource = speedSource,
+            modifier = Modifier.pressScale(speedSource, 0.95f).size(52.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
@@ -545,7 +556,8 @@ private fun PlaybackControls(
 
         IconButton(
             onClick = onSeekBackward,
-            modifier = Modifier.size(56.dp)
+            interactionSource = rewindSource,
+            modifier = Modifier.pressScale(rewindSource, 0.95f).size(56.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Replay10,
@@ -556,7 +568,8 @@ private fun PlaybackControls(
 
         IconButton(
             onClick = onPlayPause,
-            modifier = Modifier.size(72.dp)
+            interactionSource = playSource,
+            modifier = Modifier.pressScale(playSource, 0.95f).size(72.dp)
         ) {
             Icon(
                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -567,7 +580,8 @@ private fun PlaybackControls(
 
         IconButton(
             onClick = onSeekForward,
-            modifier = Modifier.size(56.dp)
+            interactionSource = forwardSource,
+            modifier = Modifier.pressScale(forwardSource, 0.95f).size(56.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Forward30,
@@ -579,7 +593,8 @@ private fun PlaybackControls(
         IconButton(
             onClick = if (hasChapters) onNextChapter else onPreviousChapter,
             enabled = hasChapters,
-            modifier = Modifier.size(52.dp)
+            interactionSource = chapterSource,
+            modifier = Modifier.pressScale(chapterSource, 0.95f).size(52.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.SkipNext,

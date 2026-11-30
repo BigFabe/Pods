@@ -1,5 +1,8 @@
 package com.podcastclient.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.podcastclient.ui.theme.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -88,9 +91,11 @@ fun MiniPlayer(
                     )
                 }
 
+                val playPauseSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onPlayPauseClick,
-                    modifier = Modifier.size(56.dp)
+                    interactionSource = playPauseSource,
+                    modifier = Modifier.pressScale(playPauseSource, 0.95f).size(56.dp)
                 ) {
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

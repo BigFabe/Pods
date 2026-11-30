@@ -91,10 +91,16 @@
     transition: opacity var(--transition-fast), transform var(--transition-fast), filter var(--transition-fast);
 }
 
-.blocked-ads-slice:hover,
 .blocked-ads-slice.is-active {
     opacity: 1;
     filter: brightness(1.15) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.4));
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .blocked-ads-slice:hover {
+        opacity: 1;
+        filter: brightness(1.15) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.4));
+    }
 }
 
 .blocked-ads-donut-svg.has-selection .blocked-ads-slice:not(.is-active) {
@@ -145,15 +151,26 @@
     transition: background var(--transition-fast), border-color var(--transition-fast);
 }
 
-.blocked-ads-ranking-item:hover,
 .blocked-ads-ranking-item.is-active {
     background: var(--color-bg-hover);
     border-color: var(--color-accent);
 }
 
-.blocked-ads-ranking-item:hover .blocked-ads-podcast-title,
+@media (hover: hover) and (pointer: fine) {
+    .blocked-ads-ranking-item:hover {
+        background: var(--color-bg-hover);
+        border-color: var(--color-accent);
+    }
+}
+
 .blocked-ads-ranking-item.is-active .blocked-ads-podcast-title {
     color: var(--color-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .blocked-ads-ranking-item:hover .blocked-ads-podcast-title {
+        color: var(--color-accent);
+    }
 }
 
 .blocked-ads-ranking-row {

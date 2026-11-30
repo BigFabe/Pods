@@ -198,7 +198,7 @@
     padding: 0.2rem 0.55rem;
     border-radius: var(--radius-full);
     border: 1px solid var(--surface-border);
-    transition: all var(--transition-fast);
+    transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .settings-autosave-badge.is-saving {
@@ -386,13 +386,15 @@
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 500;
-    transition: all var(--transition-fast);
+    transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.settings-jingle-dropzone:hover {
-    border-color: var(--color-accent);
-    color: var(--color-text-primary);
-    background: var(--color-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+    .settings-jingle-dropzone:hover {
+        border-color: var(--color-accent);
+        color: var(--color-text-primary);
+        background: var(--color-bg-hover);
+    }
 }
 
 .settings-ai-test-row {
@@ -651,10 +653,12 @@
     transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.podcast-delete-btn:hover {
-    color: #ef4444;
-    background: rgba(239, 68, 68, 0.1);
-    border-color: rgba(239, 68, 68, 0.2);
+@media (hover: hover) and (pointer: fine) {
+    .podcast-delete-btn:hover {
+        color: #ef4444;
+        background: rgba(239, 68, 68, 0.1);
+        border-color: rgba(239, 68, 68, 0.2);
+    }
 }
 
 .podcast-header-info {
@@ -745,12 +749,14 @@
     border-radius: var(--radius-full);
     background: var(--color-bg-secondary);
     border: 1px solid var(--surface-border);
-    transition: var(--transition-fast);
+    transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.podcast-setting-toggle:hover {
-    border-color: var(--color-accent);
-    color: var(--color-text-primary);
+@media (hover: hover) and (pointer: fine) {
+    .podcast-setting-toggle:hover {
+        border-color: var(--color-accent);
+        color: var(--color-text-primary);
+    }
 }
 
 .podcast-setting-toggle.is-active {

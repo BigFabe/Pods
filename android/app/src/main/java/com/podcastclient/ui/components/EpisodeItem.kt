@@ -1,5 +1,6 @@
 package com.podcastclient.ui.components
 
+import com.podcastclient.ui.theme.pressableClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -114,7 +115,7 @@ fun EpisodeItem(
                         .align(Alignment.BottomEnd)
                         .padding(4.dp)
                         .size(48.dp)
-                        .clickable(onClick = onPlayClick),
+                        .pressableClickable(pressedScale = 0.95f, onClick = onPlayClick),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary
                 ) {
@@ -374,7 +375,7 @@ private fun EpisodeSecondaryAction(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clickable(onClick = onPlayClick),
+            .pressableClickable(pressedScale = 0.95f, onClick = onPlayClick),
         contentAlignment = Alignment.Center
     ) {
         if (progress > 0f) {

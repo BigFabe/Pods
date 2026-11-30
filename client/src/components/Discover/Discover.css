@@ -1,5 +1,6 @@
 .add-podcast-page {
     min-height: calc(100vh - 70px);
+    min-height: calc(100dvh - 70px);
     padding: var(--spacing-xl) 0;
     display: flex;
     align-items: flex-start;
@@ -200,8 +201,10 @@
     cursor: pointer;
 }
 
-.chart-result-main:hover .search-result-content strong {
-    text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+    .chart-result-main:hover .search-result-content strong {
+        text-decoration: underline;
+    }
 }
 
 .chart-result-main:focus-visible {
@@ -275,9 +278,11 @@
     transition: border-color var(--transition-base), color var(--transition-base);
 }
 
-.file-upload-button:hover {
-    border-color: var(--color-accent);
-    color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+    .file-upload-button:hover {
+        border-color: var(--color-accent);
+        color: var(--color-accent);
+    }
 }
 
 .file-upload-button.disabled {
@@ -415,7 +420,7 @@
     }
 
     .charts-results-list {
-        max-height: 58vh;
+        max-height: 58dvh;
     }
 
     .chart-rank {

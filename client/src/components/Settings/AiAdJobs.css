@@ -18,8 +18,10 @@
     transition: opacity var(--transition-fast);
 }
 
-.ai-jobs-toggle-btn:hover {
-    opacity: 0.8;
+@media (hover: hover) and (pointer: fine) {
+    .ai-jobs-toggle-btn:hover {
+        opacity: 0.8;
+    }
 }
 
 .ai-jobs-toggle-label {
@@ -51,7 +53,7 @@
 
 .ai-jobs-body {
     margin-top: var(--spacing-sm);
-    animation: aiJobsFade 0.15s ease-out;
+    animation: aiJobsFade 160ms var(--ease-out);
 }
 
 @keyframes aiJobsFade {

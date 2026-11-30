@@ -133,8 +133,10 @@
     transition: color var(--transition-fast);
 }
 
-.podcasts-page-search-clear:hover {
-    color: var(--color-text-primary);
+@media (hover: hover) and (pointer: fine) {
+    .podcasts-page-search-clear:hover {
+        color: var(--color-text-primary);
+    }
 }
 
 .podcasts-page-toolbar-right {
@@ -177,13 +179,15 @@
     font-weight: 600;
     color: var(--color-text-secondary);
     cursor: pointer;
-    transition: all var(--transition-fast);
+    transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
     white-space: nowrap;
 }
 
-.podcasts-page-sort-btn:hover {
-    color: var(--color-text-primary);
-    background: var(--color-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+    .podcasts-page-sort-btn:hover {
+        color: var(--color-text-primary);
+        background: var(--color-bg-hover);
+    }
 }
 
 .podcasts-page-sort-btn.active {
@@ -215,7 +219,7 @@
     background: var(--color-bg-secondary);
     border: 1px solid var(--surface-border);
     padding: 0.65rem;
-    transition: transform var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
+    transition: var(--transition-press), border-color var(--transition-base), background-color var(--transition-base), box-shadow var(--transition-base);
     position: relative;
     outline: none;
 }
@@ -225,10 +229,16 @@
     box-shadow: 0 0 0 2px var(--color-accent-light);
 }
 
-.podcast-gallery-card:hover {
-    border-color: var(--color-accent);
-    background: var(--color-bg-tertiary);
-    box-shadow: var(--shadow-md);
+@media (hover: hover) and (pointer: fine) {
+    .podcast-gallery-card:hover {
+        border-color: var(--color-accent);
+        background: var(--color-bg-tertiary);
+        box-shadow: var(--shadow-md);
+    }
+}
+
+.podcast-gallery-card:active {
+    transform: scale(0.98);
 }
 
 .podcast-gallery-artwork-wrap {
@@ -274,8 +284,10 @@
     transition: color var(--transition-fast);
 }
 
-.podcast-gallery-card:hover .podcast-gallery-title {
-    color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+    .podcast-gallery-card:hover .podcast-gallery-title {
+        color: var(--color-accent);
+    }
 }
 
 .podcast-gallery-submeta {

@@ -42,9 +42,19 @@
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.08);
   --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.1);
 
+  /* Motion — strong custom curves (built-in CSS easings are too weak) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);       /* enter/exit, UI feedback */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);   /* on-screen movement */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);    /* iOS-like sheets/drawers */
+
+  --duration-press: 160ms;
+
+  /* Hover / color changes use plain `ease` */
   --transition-fast: 120ms ease;
   --transition-base: 200ms ease;
-  --transition-slow: 350ms ease;
+  /* Entrances */
+  --transition-slow: 280ms var(--ease-out);
+  --transition-press: transform var(--duration-press) var(--ease-out);
 }
 
 /* ─── Dark Theme ─── */
@@ -165,6 +175,28 @@ html {
   background: var(--color-bg-primary);
   overscroll-behavior-y: none;
   scrollbar-gutter: stable;
+  /* Native feel on phones: no gray tap flash, no font inflation in landscape */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Skip the double-tap-zoom wait so taps fire immediately */
+button, a, [role="button"], input[type="range"], label {
+  touch-action: manipulation;
+}
+
+/* Controls aren't content: long-press shouldn't select their labels */
+button, [role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* iOS zooms into inputs below 16px and never zooms back out */
+@media (pointer: coarse) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
 }
 
 body {
@@ -174,11 +206,13 @@ body {
   line-height: 1.6;
   overflow-x: hidden;
   min-height: 100vh;
+  min-height: 100dvh;
   overscroll-behavior-y: none;
 }
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -236,9 +270,15 @@ a {
   letter-spacing: 0.03em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background var(--transition-base), color var(--transition-base), border-color var(--transition-base);
+  transition: background var(--transition-base), color var(--transition-base), border-color var(--transition-base), var(--transition-press);
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* Press feedback: the interface confirms it heard the user */
+.btn:active:not(:disabled),
+.btn-icon:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -252,9 +292,11 @@ a {
   border-color: var(--color-accent);
 }
 
-.btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
-  border-color: var(--color-accent-hover);
+@media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+        background: var(--color-accent-hover);
+        border-color: var(--color-accent-hover);
+    }
 }
 
 .btn-secondary {
@@ -263,9 +305,11 @@ a {
   border-color: var(--surface-border);
 }
 
-.btn-secondary:hover:not(:disabled) {
-  background: var(--color-bg-hover);
-  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--surface-border));
+@media (hover: hover) and (pointer: fine) {
+    .btn-secondary:hover:not(:disabled) {
+        background: var(--color-bg-hover);
+        border-color: color-mix(in srgb, var(--color-accent) 40%, var(--surface-border));
+    }
 }
 
 .btn-ghost {
@@ -274,9 +318,11 @@ a {
   border-color: transparent;
 }
 
-.btn-ghost:hover:not(:disabled) {
-  background: var(--color-bg-hover);
-  color: var(--color-text-primary);
+@media (hover: hover) and (pointer: fine) {
+    .btn-ghost:hover:not(:disabled) {
+        background: var(--color-bg-hover);
+        color: var(--color-text-primary);
+    }
 }
 
 .btn-icon {
@@ -290,7 +336,7 @@ a {
   border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
-  transition: background var(--transition-base), color var(--transition-base);
+  transition: background var(--transition-base), color var(--transition-base), var(--transition-press);
 }
 
 /* ─── Cards ─── */
@@ -302,14 +348,17 @@ a {
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
   padding: var(--spacing-lg);
-  transition: border-color var(--transition-base), transform var(--transition-base), box-shadow var(--transition-base);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
   box-shadow: var(--shadow-sm);
 }
 
-.card:hover {
-  border-color: var(--color-text-muted);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+/* Hover is seen tens of times a day: color/shadow only, no movement.
+   Gated so touch devices don't get sticky hover on tap. */
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    border-color: var(--color-text-muted);
+    box-shadow: var(--shadow-md);
+  }
 }
 
 .card-interactive {
@@ -406,9 +455,10 @@ a {
   animation: fadeIn var(--transition-slow) both;
 }
 
-.section-delay-1 { animation-delay: 50ms; }
-.section-delay-2 { animation-delay: 100ms; }
-.section-delay-3 { animation-delay: 150ms; }
+/* Short, non-uniform stagger — decorative, never blocks interaction */
+.section-delay-1 { animation-delay: 40ms; }
+.section-delay-2 { animation-delay: 70ms; }
+.section-delay-3 { animation-delay: 90ms; }
 
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(6px); }
@@ -427,7 +477,7 @@ a {
   border: 2px solid var(--surface-border);
   border-top-color: var(--color-accent);
   border-radius: 50%;
-  animation: spin 0.7s linear infinite;
+  animation: spin 0.6s linear infinite;
 }
 
 @keyframes spin {
@@ -450,8 +500,10 @@ a {
   border-radius: var(--radius-full);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-secondary);
+@media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--color-text-secondary);
+    }
 }
 
 /* ─── Responsive ─── */
@@ -479,12 +531,26 @@ a {
   }
 }
 
+/* Reduced motion = fewer, gentler animations, not zero.
+   Keep color/opacity fades that aid comprehension; drop movement. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation: none !important;
-    transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+
+  .fade-in,
+  .section-reveal {
+    animation: fadeOnly 200ms ease both;
+  }
+
+  .btn:active:not(:disabled),
+  .btn-icon:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@keyframes fadeOnly {
+  from { opacity: 0; }
 }
 
 html.browser-firefox .card {
@@ -494,6 +560,8 @@ html.browser-firefox .card {
   transition-property: background, border-color, color, box-shadow;
 }
 
-html.browser-firefox .card:hover {
-  transform: none;
+@media (hover: hover) and (pointer: fine) {
+    html.browser-firefox .card:hover {
+        transform: none;
+    }
 }

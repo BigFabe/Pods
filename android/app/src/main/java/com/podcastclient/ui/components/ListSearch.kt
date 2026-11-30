@@ -1,5 +1,7 @@
 package com.podcastclient.ui.components
 
+import androidx.compose.animation.core.tween
+import com.podcastclient.ui.theme.Motion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -53,7 +55,8 @@ fun SearchTopAppBar(
                 targetState = searchActive,
                 label = "searchTopAppBar",
                 transitionSpec = {
-                    fadeIn() togetherWith fadeOut() using SizeTransform(clip = false)
+                    fadeIn(tween(180, easing = Motion.EaseOut)) togetherWith
+                        fadeOut(tween(140, easing = Motion.EaseOut)) using SizeTransform(clip = false)
                 }
             ) { active ->
                 if (active) {

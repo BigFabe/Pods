@@ -1,5 +1,6 @@
 package com.podcastclient.ui.navigation
 
+import com.podcastclient.ui.theme.Motion
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,16 +64,16 @@ fun NavGraph(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS))
+            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS, easing = Motion.EaseOut))
         },
         exitTransition = {
-            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS))
+            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS, easing = Motion.EaseOut))
         },
         popEnterTransition = {
-            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS))
+            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS, easing = Motion.EaseOut))
         },
         popExitTransition = {
-            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS))
+            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS, easing = Motion.EaseOut))
         }
     ) {
         composable(Screen.Setup.route) {
