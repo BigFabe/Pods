@@ -61,3 +61,8 @@ server_logs.txt
 logs.txt
 errorlog.txt
 tmp/
+
+# Android release signing (never commit)
+*.keystore
+*.jks
+android/keystore.properties

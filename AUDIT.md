@@ -4,7 +4,7 @@
 
 Geprüft wurden der aktuelle Server- und Webcode, die Android-Datenschicht und Wiedergabe-Anbindung, SQLite-Migrationen, Feed-/Medienverarbeitung, Sync-Protokoll, npm- und aufgelöste Android-Laufzeitabhängigkeiten, Dockerimage und CI. Ausgangspunkt: Commit `bab2bee`.
 
-Die Instanz `https://podcasts.example.com/` liegt laut Betreiber hinter Tailscale. Die Erreichbarkeit aus der Prüfungsumgebung ist **kein Beleg für öffentlichen Zugriff**. Die anfängliche Einstufung als öffentlich ungeschützt wird damit korrigiert. Authentifizierung wurde auf ausdrücklichen Wunsch nicht implementiert. Auf der Instanz wurden ausschließlich lesende HTTP-Anfragen durchgeführt, keine Schreib-/Exploitversuche, keine KI-Verarbeitung und kein Deployment.
+Die produktive Instanz liegt laut Betreiber hinter Tailscale. Die Erreichbarkeit aus der Prüfungsumgebung ist **kein Beleg für öffentlichen Zugriff**. Die anfängliche Einstufung als öffentlich ungeschützt wird damit korrigiert. Authentifizierung wurde auf ausdrücklichen Wunsch nicht implementiert. Auf der Instanz wurden ausschließlich lesende HTTP-Anfragen durchgeführt, keine Schreib-/Exploitversuche, keine KI-Verarbeitung und kein Deployment.
 
 Die Änderungen sind lokal. Dieser Bericht ist keine Garantie, dass keine weiteren Fehler oder Sicherheitslücken existieren. Scannerbefunde werden von tatsächlich nachgewiesenen Fehlern und von noch offenen Architekturfragen getrennt.
 
