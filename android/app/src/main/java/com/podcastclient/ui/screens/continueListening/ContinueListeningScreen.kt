@@ -5,7 +5,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
@@ -19,41 +19,26 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.podcastclient.R
 import com.podcastclient.media.PlaybackController
-import com.podcastclient.ui.components.AppNavigationDrawer
 import com.podcastclient.ui.components.EpisodeListItem
-import com.podcastclient.ui.components.MainDrawerDestination
-import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import com.podcastclient.ui.components.SearchTopAppBar
 import com.podcastclient.ui.components.searchScore
 import com.podcastclient.ui.components.rememberSearchResults
-import com.podcastclient.ui.screens.home.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContinueListeningScreen(
-    onHomeClick: () -> Unit,
-    onPodcastsClick: () -> Unit,
-    onRecentsClick: () -> Unit,
-    onContinueListeningClick: () -> Unit,
-    onListenLaterClick: () -> Unit,
-    onCompletedClick: () -> Unit,
-    onPodcastClick: (Int) -> Unit,
-    onAddPodcastClick: () -> Unit,
-    onSettingsClick: () -> Unit,
+    listState: LazyListState,
+    openDrawer: () -> Unit,
     onEpisodeClick: (Int) -> Unit,
-    onMiniPlayerClick: () -> Unit,
     viewModel: ContinueListeningViewModel = hiltViewModel(),
-    drawerViewModel: HomeViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val drawerUiState by drawerViewModel.uiState.collectAsStateWithLifecycle()
     val currentEpisode by playbackController.currentEpisode.collectAsStateWithLifecycle()
     val isPlaying by playbackController.isPlaying.collectAsStateWithLifecycle()
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val filteredEpisodes = rememberSearchResults(uiState.episodes, searchQuery) { item, query -> item.searchScore(query) }
-    val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     LaunchedEffect(searchActive, searchQuery) {
@@ -62,44 +47,24 @@ fun ContinueListeningScreen(
         }
     }
 
-    AppNavigationDrawer(
-        listState = listState,
-        selectedDestination = MainDrawerDestination.ContinueListening,
-        podcasts = drawerUiState.podcasts,
-        onHomeClick = onHomeClick,
-        onPodcastsClick = onPodcastsClick,
-        onRecentsClick = onRecentsClick,
-        onContinueListeningClick = onContinueListeningClick,
-        onListenLaterClick = onListenLaterClick,
-        onCompletedClick = onCompletedClick,
-        onPodcastClick = onPodcastClick,
-        onAddPodcastClick = onAddPodcastClick,
-        onSettingsClick = onSettingsClick
-    ) { openDrawer ->
-        Scaffold(
-            topBar = {
-                SearchTopAppBar(
-                    title = stringResource(R.string.continue_listening_title),
-                    searchActive = searchActive,
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    onSearchClick = { searchActive = true },
-                    onCloseSearch = {
-                        searchQuery = ""
-                        searchActive = false
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = openDrawer) {
-                            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.nav_menu))
-                        }
-                    },
-                    scrollBehavior = scrollBehavior
-                )
-            },
-        bottomBar = {
-            PlaybackMiniPlayerBar(
-                playbackController = playbackController,
-                onMiniPlayerClick = onMiniPlayerClick
+    Scaffold(
+        topBar = {
+            SearchTopAppBar(
+                title = stringResource(R.string.continue_listening_title),
+                searchActive = searchActive,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onSearchClick = { searchActive = true },
+                onCloseSearch = {
+                    searchQuery = ""
+                    searchActive = false
+                },
+                navigationIcon = {
+                    IconButton(onClick = openDrawer) {
+                        Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.nav_menu))
+                    }
+                },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { paddingValues ->
@@ -142,6 +107,7 @@ fun ContinueListeningScreen(
                 ) {
                     items(filteredEpisodes, key = { it.id }) { episode ->
                         EpisodeListItem(
+                            modifier = Modifier.animateItem(),
                             episode = episode,
                             isPlaying = currentEpisode?.id == episode.id && isPlaying,
                             onPlayClick = {
@@ -168,6 +134,5 @@ fun ContinueListeningScreen(
                 }
             }
         }
-    }
     }
 }

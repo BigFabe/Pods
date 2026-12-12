@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.episodeDetail
 
+import com.podcastclient.ui.components.PlayPauseIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,8 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.CircularProgressIndicator
@@ -261,8 +260,8 @@ private fun EpisodeHeader(
             )
             EpisodeAction(
                 icon = {
-                    Icon(
-                        imageVector = if (isCurrentEpisode && isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    PlayPauseIcon(
+                        playing = isCurrentEpisode && isPlaying,
                         contentDescription = null
                     )
                 },

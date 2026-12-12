@@ -1,24 +1,33 @@
 package com.podcastclient.ui.navigation
 
-import com.podcastclient.ui.theme.Motion
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.podcastclient.media.PlaybackController
+import com.podcastclient.ui.components.AppNavigationDrawer
+import com.podcastclient.ui.components.MainDrawerDestination
+import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import com.podcastclient.ui.screens.addPodcast.AddPodcastScreen
+import com.podcastclient.ui.screens.completed.CompletedScreen
 import com.podcastclient.ui.screens.continueListening.ContinueListeningScreen
 import com.podcastclient.ui.screens.episodeDetail.EpisodeDetailScreen
 import com.podcastclient.ui.screens.home.HomeScreen
+import com.podcastclient.ui.screens.home.HomeViewModel
 import com.podcastclient.ui.screens.listenLater.ListenLaterScreen
-import com.podcastclient.ui.screens.completed.CompletedScreen
 import com.podcastclient.ui.screens.player.PlayerScreen
 import com.podcastclient.ui.screens.podcast.PodcastDetailScreen
 import com.podcastclient.ui.screens.podcasts.PodcastsScreen
@@ -29,24 +38,17 @@ import com.podcastclient.ui.screens.settings.SetupScreen
 sealed class Screen(val route: String) {
     data object Setup : Screen("setup")
     data object Home : Screen("home")
-    data object Podcasts : Screen("podcasts")
     data object PodcastDetail : Screen("podcast/{podcastId}") {
         fun createRoute(podcastId: Int) = "podcast/$podcastId"
     }
     data object Player : Screen("player")
     data object AddPodcast : Screen("add_podcast")
-    data object Recents : Screen("recents")
-    data object ContinueListening : Screen("continue_listening")
-    data object ListenLater : Screen("listen_later")
     data object Completed : Screen("completed")
     data object EpisodeDetail : Screen("episode/{episodeId}") {
         fun createRoute(episodeId: Int) = "episode/$episodeId"
     }
     data object Settings : Screen("settings")
 }
-
-private const val NAV_ENTER_DURATION_MS = 180
-private const val NAV_EXIT_DURATION_MS = 140
 
 @Composable
 fun NavGraph(
@@ -55,28 +57,35 @@ fun NavGraph(
     playbackController: PlaybackController,
     onMiniPlayerClick: () -> Unit
 ) {
-    fun navigateMainSection(route: String) {
-        navController.navigate(route) {
-            popUpTo(Screen.Home.route) { saveState = true }
-            restoreState = true
-            launchSingleTop = true
-        }
-    }
-
     NavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS, easing = Motion.EaseOut))
+            when {
+                targetState.destination.route == Screen.Player.route ->
+                    slideInVertically(tween(370)) { it }
+                else -> slideInHorizontally(tween(310)) { it / 3 } + fadeIn(tween(240))
+            }
         },
         exitTransition = {
-            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS, easing = Motion.EaseOut))
+            when {
+                targetState.destination.route == Screen.Player.route ->
+                    scaleOut(tween(370), targetScale = 0.94f) + fadeOut(tween(370), targetAlpha = 0.65f)
+                else -> slideOutHorizontally(tween(280)) { -it / 8 } + fadeOut(tween(220))
+            }
         },
         popEnterTransition = {
-            fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS, easing = Motion.EaseOut))
+            when {
+                initialState.destination.route == Screen.Player.route ->
+                    scaleIn(tween(320), initialScale = 0.94f) + fadeIn(tween(320), initialAlpha = 0.65f)
+                else -> slideInHorizontally(tween(280)) { -it / 8 } + fadeIn(tween(220))
+            }
         },
         popExitTransition = {
-            fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS, easing = Motion.EaseOut))
+            when {
+                initialState.destination.route == Screen.Player.route -> slideOutVertically(tween(320)) { it }
+                else -> slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(220))
+            }
         }
     ) {
         composable(Screen.Setup.route) {
@@ -90,61 +99,7 @@ fun NavGraph(
         }
 
         composable(Screen.Home.route) {
-            HomeScreen(
-                onPodcastClick = { podcastId ->
-                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
-                },
-                onAddPodcastClick = {
-                    navController.navigate(Screen.AddPodcast.route)
-                },
-                onPodcastsClick = {
-                    navigateMainSection(Screen.Podcasts.route)
-                },
-                onRecentsClick = {
-                    navigateMainSection(Screen.Recents.route)
-                },
-                onContinueListeningClick = {
-                    navigateMainSection(Screen.ContinueListening.route)
-                },
-                onListenLaterClick = {
-                    navigateMainSection(Screen.ListenLater.route)
-                },
-                onCompletedClick = {
-                    navController.navigate(Screen.Completed.route)
-                },
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings.route)
-                },
-                onEpisodeClick = { episodeId ->
-                    navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
-                },
-                onMiniPlayerClick = onMiniPlayerClick,
-                playbackController = playbackController
-            )
-        }
-
-        composable(Screen.Podcasts.route) {
-            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
-            PodcastsScreen(
-                viewModel = hiltViewModel(home),
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
-                onPodcastsClick = { },
-                onRecentsClick = { navigateMainSection(Screen.Recents.route) },
-                onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
-                onListenLaterClick = { navigateMainSection(Screen.ListenLater.route) },
-                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
-                onPodcastClick = { podcastId ->
-                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
-                },
-                onAddPodcastClick = {
-                    navController.navigate(Screen.AddPodcast.route)
-                },
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings.route)
-                },
-                onMiniPlayerClick = onMiniPlayerClick,
-                playbackController = playbackController
-            )
+            MainSections(navController, playbackController, onMiniPlayerClick)
         }
 
         composable(
@@ -186,87 +141,6 @@ fun NavGraph(
             )
         }
 
-        composable(Screen.Recents.route) {
-            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
-            RecentsScreen(
-                drawerViewModel = hiltViewModel(home),
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
-                onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
-                onRecentsClick = { },
-                onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
-                onListenLaterClick = { navigateMainSection(Screen.ListenLater.route) },
-                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
-                onPodcastClick = { podcastId ->
-                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
-                },
-                onAddPodcastClick = {
-                    navController.navigate(Screen.AddPodcast.route)
-                },
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings.route)
-                },
-                onEpisodeClick = { episodeId ->
-                    navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
-                },
-                onMiniPlayerClick = onMiniPlayerClick,
-                playbackController = playbackController
-            )
-        }
-
-        composable(Screen.ContinueListening.route) {
-            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
-            ContinueListeningScreen(
-                drawerViewModel = hiltViewModel(home),
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
-                onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
-                onRecentsClick = { navigateMainSection(Screen.Recents.route) },
-                onContinueListeningClick = { },
-                onListenLaterClick = { navigateMainSection(Screen.ListenLater.route) },
-                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
-                onPodcastClick = { podcastId ->
-                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
-                },
-                onAddPodcastClick = {
-                    navController.navigate(Screen.AddPodcast.route)
-                },
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings.route)
-                },
-                onEpisodeClick = { episodeId ->
-                    navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
-                },
-                onMiniPlayerClick = onMiniPlayerClick,
-                playbackController = playbackController
-            )
-        }
-
-        composable(Screen.ListenLater.route) {
-            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
-            ListenLaterScreen(
-                drawerViewModel = hiltViewModel(home),
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
-                onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
-                onRecentsClick = { navigateMainSection(Screen.Recents.route) },
-                onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
-                onListenLaterClick = { },
-                onCompletedClick = { navigateMainSection(Screen.Completed.route) },
-                onPodcastClick = { podcastId ->
-                    navController.navigate(Screen.PodcastDetail.createRoute(podcastId))
-                },
-                onAddPodcastClick = {
-                    navController.navigate(Screen.AddPodcast.route)
-                },
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings.route)
-                },
-                onEpisodeClick = { episodeId ->
-                    navController.navigate(Screen.EpisodeDetail.createRoute(episodeId))
-                },
-                onMiniPlayerClick = onMiniPlayerClick,
-                playbackController = playbackController
-            )
-        }
-
         composable(Screen.Completed.route) {
             CompletedScreen(
                 onBackClick = { navController.popBackStack() },
@@ -300,6 +174,74 @@ fun NavGraph(
             SettingsScreen(
                 onBackClick = { navController.popBackStack() }
             )
+        }
+    }
+}
+
+@Composable
+private fun MainSections(
+    navController: NavHostController,
+    playbackController: PlaybackController,
+    onMiniPlayerClick: () -> Unit,
+    home: HomeViewModel = hiltViewModel()
+) {
+    var selected by rememberSaveable { mutableStateOf(MainDrawerDestination.Home) }
+    val state by home.uiState.collectAsStateWithLifecycle()
+    val saved = rememberSaveableStateHolder()
+    val episode: (Int) -> Unit = { navController.navigate(Screen.EpisodeDetail.createRoute(it)) }
+    val podcast: (Int) -> Unit = { navController.navigate(Screen.PodcastDetail.createRoute(it)) }
+    val add = { navController.navigate(Screen.AddPodcast.route) }
+    val settings = { navController.navigate(Screen.Settings.route) }
+
+    BackHandler(selected != MainDrawerDestination.Home) { selected = MainDrawerDestination.Home }
+    AppNavigationDrawer(
+        selectedDestination = selected,
+        podcasts = state.podcasts,
+        onSelect = { selected = it },
+        onCompletedClick = { navController.navigate(Screen.Completed.route) },
+        onPodcastClick = podcast,
+        onAddPodcastClick = add,
+        onSettingsClick = settings
+    ) { openDrawer ->
+        Column(Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = selected,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val direction = targetState.ordinal.compareTo(initialState.ordinal)
+                    (slideInHorizontally(tween(290)) { direction * it / 7 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(240)) { -direction * it / 10 } + fadeOut(tween(160)))
+                },
+                label = "Section"
+            ) { section ->
+                saved.SaveableStateProvider(section.name) {
+                    val list = rememberLazyListState()
+                    when (section) {
+                        MainDrawerDestination.Home -> HomeScreen(
+                            list, openDrawer, podcast, add,
+                            onPodcastsClick = { selected = MainDrawerDestination.Podcasts },
+                            onRecentsClick = { selected = MainDrawerDestination.Recents },
+                            onContinueListeningClick = { selected = MainDrawerDestination.ContinueListening },
+                            onListenLaterClick = { selected = MainDrawerDestination.ListenLater },
+                            onSettingsClick = settings,
+                            onEpisodeClick = episode,
+                            viewModel = home,
+                            playbackController = playbackController
+                        )
+                        MainDrawerDestination.Podcasts -> PodcastsScreen(list, openDrawer, podcast, add, home)
+                        MainDrawerDestination.Recents -> RecentsScreen(
+                            list, openDrawer, episode, playbackController = playbackController
+                        )
+                        MainDrawerDestination.ListenLater -> ListenLaterScreen(
+                            list, openDrawer, episode, playbackController = playbackController
+                        )
+                        MainDrawerDestination.ContinueListening -> ContinueListeningScreen(
+                            list, openDrawer, episode, playbackController = playbackController
+                        )
+                    }
+                }
+            }
+            PlaybackMiniPlayerBar(playbackController, onMiniPlayerClick)
         }
     }
 }

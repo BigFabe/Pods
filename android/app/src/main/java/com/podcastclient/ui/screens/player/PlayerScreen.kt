@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.player
 
+import com.podcastclient.ui.components.PlayPauseIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -506,8 +507,8 @@ private fun PlaybackControls(
             interactionSource = playSource,
             modifier = Modifier.pressScale(playSource, 0.95f).size(72.dp)
         ) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+            PlayPauseIcon(
+                playing = isPlaying,
                 contentDescription = stringResource(if (isPlaying) R.string.common_pause else R.string.common_play),
                 modifier = Modifier.size(40.dp)
             )

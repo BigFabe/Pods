@@ -193,6 +193,7 @@ fun PodcastDetailScreen(
 
                 items(filteredEpisodes, key = { it.id }) { episode ->
                     EpisodeListItem(
+                        modifier = Modifier.animateItem(),
                         episode = episode,
                         isPlaying = currentEpisode?.id == episode.id && isPlaying,
                         onPlayClick = {

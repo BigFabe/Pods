@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,6 +37,7 @@ import com.podcastclient.media.PlaybackState
 @Composable
 fun MiniPlayer(
     playbackState: PlaybackState,
+    loading: Boolean,
     onRewind: () -> Unit,
     onPlayPauseClick: () -> Unit,
     onClick: () -> Unit,
@@ -51,7 +50,7 @@ fun MiniPlayer(
             .fillMaxWidth()
             .navigationBarsPadding()
             .height(60.dp)
-            .clickable(onClick = onClick),
+            .clickable(enabled = !loading, onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
         shadowElevation = 1.dp
@@ -89,7 +88,7 @@ fun MiniPlayer(
                     Text(
                         text = when {
                             playbackState.failed -> stringResource(R.string.playback_failed)
-                            playbackState.playbackState == androidx.media3.common.Player.STATE_BUFFERING ->
+                            loading || playbackState.playbackState == androidx.media3.common.Player.STATE_BUFFERING ->
                                 stringResource(R.string.loading_audio)
                             else -> episode.podcastTitle.orEmpty()
                         },
@@ -100,17 +99,18 @@ fun MiniPlayer(
                     )
                 }
 
-                IconButton(onClick = onRewind) {
+                IconButton(enabled = !loading, onClick = onRewind) {
                     Icon(Icons.Default.Replay10, stringResource(R.string.player_rewind_10))
                 }
                 val playPauseSource = remember { MutableInteractionSource() }
                 FilledIconButton(
+                    enabled = !loading,
                     onClick = onPlayPauseClick,
                     interactionSource = playPauseSource,
                     modifier = Modifier.padding(end = 10.dp).pressScale(playPauseSource, 0.95f).size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    PlayPauseIcon(
+                        playing = playbackState.isPlaying,
                         contentDescription = stringResource(if (playbackState.isPlaying) R.string.common_pause else R.string.common_play),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(28.dp)
@@ -118,7 +118,9 @@ fun MiniPlayer(
                 }
             }
 
-            LinearProgressIndicator(
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+            } else LinearProgressIndicator(
                 progress = { playbackState.progress },
                 modifier = Modifier.fillMaxWidth().height(3.dp)
             )

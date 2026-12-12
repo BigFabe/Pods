@@ -1,13 +1,12 @@
 package com.podcastclient.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
@@ -34,43 +34,46 @@ import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.podcastclient.R
 import com.podcastclient.domain.model.Podcast
 import kotlinx.coroutines.launch
 
-enum class MainDrawerDestination {
-    Home,
-    Podcasts,
-    Recents,
-    ContinueListening,
-    ListenLater,
-    Completed
+enum class MainDrawerDestination { Home, Recents, ListenLater, Podcasts, ContinueListening }
+
+private val tabs = listOf(
+    MainDrawerDestination.Home, MainDrawerDestination.Recents,
+    MainDrawerDestination.ListenLater, MainDrawerDestination.Podcasts
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private object DrawerMotion : MotionScheme by MotionScheme.standard() {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = tween(340)
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween(290)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppNavigationDrawer(
-    listState: LazyListState,
     selectedDestination: MainDrawerDestination,
     podcasts: List<Podcast>,
-    onHomeClick: () -> Unit,
-    onPodcastsClick: () -> Unit,
-    onRecentsClick: () -> Unit,
-    onContinueListeningClick: () -> Unit,
-    onListenLaterClick: () -> Unit,
+    onSelect: (MainDrawerDestination) -> Unit,
     onCompletedClick: () -> Unit,
     onPodcastClick: (Int) -> Unit,
     onAddPodcastClick: () -> Unit,
@@ -79,9 +82,6 @@ fun AppNavigationDrawer(
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val showTabs by remember(listState) {
-        derivedStateOf { !listState.canScrollBackward || !listState.lastScrolledForward }
-    }
 
     fun navigateFromDrawer(action: () -> Unit) {
         scope.launch {
@@ -90,129 +90,153 @@ fun AppNavigationDrawer(
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
-                LazyColumn {
-                    item {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            selected = selectedDestination == MainDrawerDestination.Home,
-                            icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                            label = stringResource(R.string.drawer_home),
-                            onClick = { navigateFromDrawer(onHomeClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            selected = selectedDestination == MainDrawerDestination.Recents,
-                            icon = { Icon(Icons.Default.History, contentDescription = null) },
-                            label = stringResource(R.string.recents_title),
-                            onClick = { navigateFromDrawer(onRecentsClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            selected = selectedDestination == MainDrawerDestination.ContinueListening,
-                            icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null) },
-                            label = stringResource(R.string.home_continue_listening),
-                            onClick = { navigateFromDrawer(onContinueListeningClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            selected = selectedDestination == MainDrawerDestination.ListenLater,
-                            icon = { Icon(Icons.Default.Schedule, contentDescription = null) },
-                            label = stringResource(R.string.home_listen_later),
-                            onClick = { navigateFromDrawer(onListenLaterClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            selected = selectedDestination == MainDrawerDestination.Completed,
-                            icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
-                            label = stringResource(R.string.home_completed_episodes),
-                            onClick = { navigateFromDrawer(onCompletedClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            selected = selectedDestination == MainDrawerDestination.Podcasts,
-                            icon = { Icon(Icons.Default.Podcasts, contentDescription = null) },
-                            label = stringResource(R.string.home_your_podcasts),
-                            onClick = { navigateFromDrawer(onPodcastsClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            label = stringResource(R.string.settings_title),
-                            onClick = { navigateFromDrawer(onSettingsClick) }
-                        )
-                    }
-                    item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
-                    items(podcasts, key = { it.id }) { podcast ->
-                        DrawerPodcastItem(
-                            title = podcast.title,
-                            imageUrl = podcast.imageUrl,
-                            onClick = { navigateFromDrawer { onPodcastClick(podcast.id) } }
-                        )
-                    }
-                    item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                            label = stringResource(R.string.home_add_podcast),
-                            onClick = { navigateFromDrawer(onAddPodcastClick) }
-                        )
+    val appMotion = MaterialTheme.motionScheme
+    MaterialTheme(motionScheme = DrawerMotion) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(drawerState = drawerState, drawerContainerColor = MaterialTheme.colorScheme.surface) {
+                    LazyColumn {
+                        item {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
+                            )
+                        }
+                        item {
+                            DrawerItem(
+                                selected = selectedDestination == MainDrawerDestination.Home,
+                                icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                                label = stringResource(R.string.drawer_home),
+                                onClick = { navigateFromDrawer { onSelect(MainDrawerDestination.Home) } }
+                            )
+                        }
+                        item {
+                            DrawerItem(
+                                selected = selectedDestination == MainDrawerDestination.Recents,
+                                icon = { Icon(Icons.Default.History, contentDescription = null) },
+                                label = stringResource(R.string.recents_title),
+                                onClick = { navigateFromDrawer { onSelect(MainDrawerDestination.Recents) } }
+                            )
+                        }
+                        item {
+                            DrawerItem(
+                                selected = selectedDestination == MainDrawerDestination.ContinueListening,
+                                icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null) },
+                                label = stringResource(R.string.home_continue_listening),
+                                onClick = { navigateFromDrawer { onSelect(MainDrawerDestination.ContinueListening) } }
+                            )
+                        }
+                        item {
+                            DrawerItem(
+                                selected = selectedDestination == MainDrawerDestination.ListenLater,
+                                icon = { Icon(Icons.Default.Schedule, contentDescription = null) },
+                                label = stringResource(R.string.home_listen_later),
+                                onClick = { navigateFromDrawer { onSelect(MainDrawerDestination.ListenLater) } }
+                            )
+                        }
+                        item {
+                            DrawerItem(
+                                icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
+                                label = stringResource(R.string.home_completed_episodes),
+                                onClick = { navigateFromDrawer(onCompletedClick) }
+                            )
+                        }
+                        item {
+                            DrawerItem(
+                                selected = selectedDestination == MainDrawerDestination.Podcasts,
+                                icon = { Icon(Icons.Default.Podcasts, contentDescription = null) },
+                                label = stringResource(R.string.home_your_podcasts),
+                                onClick = { navigateFromDrawer { onSelect(MainDrawerDestination.Podcasts) } }
+                            )
+                        }
+                        item {
+                            DrawerItem(
+                                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                label = stringResource(R.string.settings_title),
+                                onClick = { navigateFromDrawer(onSettingsClick) }
+                            )
+                        }
+                        item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+                        items(podcasts, key = { it.id }) { podcast ->
+                            DrawerPodcastItem(
+                                title = podcast.title,
+                                imageUrl = podcast.imageUrl,
+                                onClick = { navigateFromDrawer { onPodcastClick(podcast.id) } }
+                            )
+                        }
+                        item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+                        item {
+                            DrawerItem(
+                                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                                label = stringResource(R.string.home_add_podcast),
+                                onClick = { navigateFromDrawer(onAddPodcastClick) }
+                            )
+                        }
                     }
                 }
             }
+        ) {
+            MaterialTheme(motionScheme = appMotion) {
+                Column(
+                    Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        content { scope.launch { drawerState.open() } }
+                    }
+                    MainTabBar(selectedDestination, onSelect)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MainTabBar(
+    selectedDestination: MainDrawerDestination,
+    onSelect: (MainDrawerDestination) -> Unit
+) {
+    val index = tabs.indexOf(selectedDestination)
+    val position by animateFloatAsState(index.coerceAtLeast(0).toFloat(), tween(310), label = "Tab")
+    val indicator = MaterialTheme.colorScheme.primaryContainer
+    ShortNavigationBar(
+        windowInsets = WindowInsets(0),
+        containerColor = Color.Transparent,
+        modifier = Modifier.drawBehind {
+            if (index < 0) return@drawBehind
+            val slot = size.width / tabs.size
+            val center = (position + 0.5f) * slot
+            val x = if (layoutDirection == LayoutDirection.Rtl) size.width - center else center
+            val width = 56.dp.toPx().coerceAtMost(slot)
+            drawRoundRect(
+                indicator, Offset(x - width / 2, 9.dp.toPx()),
+                Size(width, 26.dp.toPx()), CornerRadius(13.dp.toPx())
+            )
         }
     ) {
-        Column(
-            Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-        ) {
-            Box(Modifier.weight(1f)) {
-                content { scope.launch { drawerState.open() } }
-            }
-            AnimatedVisibility(
-                visible = showTabs,
-                enter = expandVertically(expandFrom = Alignment.Bottom),
-                exit = shrinkVertically(shrinkTowards = Alignment.Bottom)
-            ) {
-                ShortNavigationBar(windowInsets = WindowInsets(0), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    @Composable
-                    fun Tab(destination: MainDrawerDestination, label: Int, icon: ImageVector, action: () -> Unit) {
-                        val selected = selectedDestination == destination
-                        ShortNavigationBarItem(
-                            selected = selected,
-                            onClick = { if (!selected) action() },
-                            icon = { Icon(icon, contentDescription = null) },
-                            label = { Text(stringResource(label), maxLines = 1) },
-                            colors = ShortNavigationBarItemDefaults.colors(
-                                selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColorTopIconPosition = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                    }
-                    Tab(MainDrawerDestination.Home, R.string.nav_home, Icons.Default.Home, onHomeClick)
-                    Tab(MainDrawerDestination.Recents, R.string.bottom_nav_recent, Icons.Default.NewReleases, onRecentsClick)
-                    Tab(MainDrawerDestination.ListenLater, R.string.bottom_nav_later, Icons.Default.Schedule, onListenLaterClick)
-                    Tab(MainDrawerDestination.Podcasts, R.string.bottom_nav_podcasts, Icons.Default.Podcasts, onPodcastsClick)
-                }
-            }
+        @Composable
+        fun Tab(destination: MainDrawerDestination, label: Int, icon: ImageVector) {
+            val selected = selectedDestination == destination
+            ShortNavigationBarItem(
+                selected = selected,
+                onClick = { if (!selected) onSelect(destination) },
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(stringResource(label), maxLines = 1) },
+                colors = ShortNavigationBarItemDefaults.colors(
+                    selectedIndicatorColor = Color.Transparent,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColorTopIconPosition = MaterialTheme.colorScheme.primary
+                )
+            )
         }
+        Tab(MainDrawerDestination.Home, R.string.nav_home, Icons.Default.Home)
+        Tab(MainDrawerDestination.Recents, R.string.bottom_nav_recent, Icons.Default.NewReleases)
+        Tab(MainDrawerDestination.ListenLater, R.string.bottom_nav_later, Icons.Default.Schedule)
+        Tab(MainDrawerDestination.Podcasts, R.string.bottom_nav_podcasts, Icons.Default.Podcasts)
     }
 }
 
