@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { PlayerProvider, usePlayer } from '../src/contexts/PlayerContext';
+import { PlayerProvider, usePlayer, useEpisodePlayback } from '../src/contexts/PlayerContext';
 
 const mocks = vi.hoisted(() => ({
     settings: { completionThresholdPercent: 95, defaultPlaybackRate: 1 },
@@ -80,4 +80,20 @@ it('ignores corrupt persisted volume values', () => {
     render(ui());
     expect(FakeAudio.instances[0].volume).toBe(1);
     expect(player.volume).toBe(1);
+});
+
+it('toggles the current episode from the feed without restarting playback', async () => {
+    let feed!: ReturnType<typeof useEpisodePlayback>;
+    function Feed() { feed = useEpisodePlayback(); return null; }
+    render(<PlayerProvider><Feed /></PlayerProvider>);
+    await act(async () => feed.handlePlay(episode));
+    const audio = FakeAudio.instances[0];
+    audio.currentTime = 31;
+    expect(feed.playingId).toBe(episode.id);
+    await act(async () => feed.handlePlay(episode));
+    expect(feed.playingId).toBeUndefined();
+    await act(async () => feed.handlePlay(episode));
+    expect(feed.playingId).toBe(episode.id);
+    expect(audio.currentTime).toBe(31);
+    expect(mocks.get).toHaveBeenCalledTimes(1);
 });

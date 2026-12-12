@@ -1,5 +1,6 @@
 package com.podcastclient.ui.components
 
+import com.podcastclient.ui.theme.Motion
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -64,8 +65,8 @@ private val tabs = listOf(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private object DrawerMotion : MotionScheme by MotionScheme.standard() {
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = tween(340)
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween(290)
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = tween(380, easing = Motion.EaseDrawer)
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween(250, easing = Motion.EaseOut)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -201,7 +202,7 @@ private fun MainTabBar(
     onSelect: (MainDrawerDestination) -> Unit
 ) {
     val index = tabs.indexOf(selectedDestination)
-    val position by animateFloatAsState(index.coerceAtLeast(0).toFloat(), tween(310), label = "Tab")
+    val position by animateFloatAsState(index.coerceAtLeast(0).toFloat(), tween(245, easing = Motion.EaseInOut), label = "Tab")
     val indicator = MaterialTheme.colorScheme.primaryContainer
     ShortNavigationBar(
         windowInsets = WindowInsets(0),

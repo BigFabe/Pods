@@ -1,5 +1,6 @@
 package com.podcastclient.ui.components
 
+import com.podcastclient.ui.theme.Motion
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
@@ -26,8 +27,8 @@ internal fun PlayPauseIcon(
             if (contentDescription != null) this.contentDescription = contentDescription
         },
         transitionSpec = {
-            (scaleIn(tween(180), initialScale = 0.55f) + fadeIn(tween(150))) togetherWith
-                (scaleOut(tween(120), targetScale = 0.55f) + fadeOut(tween(100)))
+            (scaleIn(tween(170, easing = Motion.EaseOut), initialScale = 0.78f) + fadeIn(tween(150))) togetherWith
+                (scaleOut(tween(110, easing = Motion.EaseOut), targetScale = 0.78f) + fadeOut(tween(100)))
         },
         label = "PlayPause"
     ) { active ->

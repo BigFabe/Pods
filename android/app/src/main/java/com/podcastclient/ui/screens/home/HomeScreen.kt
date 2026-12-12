@@ -1,5 +1,10 @@
 package com.podcastclient.ui.screens.home
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.BorderStroke
+import com.podcastclient.ui.theme.pressScale
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -183,7 +188,7 @@ private fun SectionHeader(title: Int, onClick: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         TextButton(onClick = onClick) { Text(stringResource(R.string.home_see_all)) }
     }
 }
@@ -197,10 +202,20 @@ private fun ResumeCard(
     single: Boolean,
     modifier: Modifier
 ) {
+    val press = remember { MutableInteractionSource() }
+    val playPress = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(
+        if (playing) colors.primaryContainer else colors.surfaceContainer,
+        tween(160), label = "Resume background"
+    )
     Surface(
-        modifier = modifier,
+        modifier = modifier.pressScale(press, 0.98f),
+        interactionSource = press,
         onClick = onDetails,
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = background,
+        contentColor = if (playing) colors.onPrimaryContainer else colors.onSurface,
+        border = BorderStroke(1.dp, if (playing) colors.primary else colors.outlineVariant),
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 10.dp)) {
@@ -217,7 +232,11 @@ private fun ResumeCard(
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                FilledIconButton(onClick = onPlay) {
+                FilledIconButton(
+                    onClick = onPlay,
+                    interactionSource = playPress,
+                    modifier = Modifier.pressScale(playPress, 0.94f)
+                ) {
                     PlayPauseIcon(
                         playing = playing,
                         contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play)
@@ -232,11 +251,7 @@ private fun ResumeCard(
             if (duration > 0) {
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val minutes = ceil((duration - (episode.currentTime ?: 0.0)) / 60).toInt().coerceAtLeast(0)
-                    LinearProgressIndicator(
-                        progress = { episode.progressPercent },
-                        modifier = Modifier.weight(1f).height(4.dp),
-                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f)
-                    )
+                    PlaybackProgress(episode.progressPercent, Modifier.weight(1f).height(4.dp))
                     Text(
                         stringResource(R.string.minutes_left, minutes),
                         Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall

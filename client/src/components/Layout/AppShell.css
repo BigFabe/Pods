@@ -2,7 +2,7 @@
     --app-shell-sidebar-width: clamp(220px, 18vw, 260px);
     --app-shell-gap: clamp(1.25rem, 0.9rem + 1vw, 2rem);
     --app-shell-content-max: 1080px;
-    --app-shell-navbar-height: 4.75rem;
+    --app-shell-navbar-height: 4.25rem;
 }
 
 .main-content.app-shell-main {
@@ -302,7 +302,7 @@
     }
 
     .app-shell-frame {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto auto minmax(0, 1fr);
         min-height: auto;
     }
@@ -327,7 +327,10 @@
         grid-column: 1;
         grid-row: 2;
         position: static;
-        padding: var(--spacing-md) var(--spacing-lg);
+        height: auto;
+        min-width: 0;
+        gap: 0.25rem;
+        padding: 0.5rem var(--spacing-lg);
         min-height: 0;
         max-height: none;
         background: var(--color-bg-secondary);
@@ -336,46 +339,39 @@
         margin: 0;
     }
 
+    .library-sidebar-header,
+    .library-sidebar-body {
+        display: none;
+    }
+
     .library-sidebar-shortcuts {
-        flex-direction: row;
-        overflow-x: auto;
-        padding: 0 0 0.4rem;
-        margin: 0 -0.1rem;
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        padding: 0;
     }
 
     .library-sidebar-shortcut {
-        width: auto;
-        flex-shrink: 0;
-        padding: 0.72rem 0.9rem;
-        white-space: nowrap;
-    }
-
-    .library-sidebar-body {
-        flex-direction: row;
-        overflow-x: auto;
-        overflow-y: hidden;
-        padding-bottom: 0.15rem;
-        margin: 0 -0.1rem;
-    }
-
-    .library-sidebar-podcast {
-        min-width: min(260px, calc(100vw - 5rem));
-        flex-shrink: 0;
-        width: auto;
-        border-radius: var(--radius-md);
+        justify-content: center;
+        gap: 0.2rem;
+        flex-direction: column;
+        min-height: 44px;
+        padding: 0.3rem;
+        font-size: 0.74rem;
     }
 }
 
 @media (max-width: 640px) {
-    .library-sidebar {
-        padding: var(--spacing-md);
-    }
+    .library-sidebar-shortcut span { display: none; }
 
-    .library-sidebar-podcast {
-        min-width: calc(100vw - 3.75rem);
+    .library-sidebar {
+        padding: 0.35rem 0.75rem;
     }
 
     .app-shell-content {
-        padding: var(--spacing-md) var(--spacing-md) 150px;
+        padding: 0.75rem 1rem calc(155px + env(safe-area-inset-bottom));
     }
+}
+
+@media (min-width: 981px) {
+    .library-sidebar-shortcut[href="/podcasts"] { display: none; }
 }

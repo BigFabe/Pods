@@ -34,11 +34,15 @@ export default function ProgressiveImage({
     const attemptRef = useRef<number>(0);
     const imageRef = useRef<HTMLImageElement | null>(null);
 
+    // Inline callbacks change as sibling covers load. They must not restart this image's fallback chain.
+    const status = useRef(onStatusChange);
+    useEffect(() => { status.current = onStatusChange; }, [onStatusChange]);
+
     const markLoaded = useCallback(() => {
         setIsLoaded(true);
         setIsFailed(false);
-        onStatusChange?.('loaded');
-    }, [onStatusChange]);
+        status.current?.('loaded');
+    }, []);
 
     const checkComplete = useCallback((img: HTMLImageElement | null) => {
         if (!img) return;
@@ -64,9 +68,9 @@ export default function ProgressiveImage({
         } else {
             setIsLoaded(false);
             setIsFailed(false);
-            onStatusChange?.('loading');
+            status.current?.('loading');
         }
-    }, [src, srcSet, markLoaded, onStatusChange]);
+    }, [src, srcSet, markLoaded]);
 
     // Check on activeSrc change
     useEffect(() => {
@@ -101,7 +105,7 @@ export default function ProgressiveImage({
         // All attempts failed
         setIsLoaded(true);
         setIsFailed(true);
-        onStatusChange?.('error');
+        status.current?.('error');
         onError?.(event);
     };
 
@@ -116,11 +120,11 @@ export default function ProgressiveImage({
         };
     }, [placeholderSrc, isLoaded, style]);
 
-    if (isFailed && !activeSrc) {
+    if (isFailed || !activeSrc) {
         return (
-            <div className={`progressive-image progressive-image-fallback flex-center ${className || ''}`} style={style}>
-                <Radio size={28} className="progressive-image-fallback-icon" />
-            </div>
+            <span className={`progressive-image progressive-image-fallback flex-center ${className || ''}`} style={style} aria-label={rest.alt || undefined} role={rest.alt ? "img" : undefined}>
+                <Radio size={28} className="progressive-image-fallback-icon" aria-hidden="true" />
+            </span>
         );
     }
 

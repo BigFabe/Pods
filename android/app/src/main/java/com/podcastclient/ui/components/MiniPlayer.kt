@@ -1,5 +1,6 @@
 package com.podcastclient.ui.components
 
+import com.podcastclient.ui.theme.pressableClickable
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -9,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.podcastclient.ui.theme.pressScale
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +50,7 @@ fun MiniPlayer(
             .fillMaxWidth()
             .navigationBarsPadding()
             .height(60.dp)
-            .clickable(enabled = !loading, onClick = onClick),
+            .pressableClickable(enabled = !loading, pressedScale = 0.99f, onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
         shadowElevation = 1.dp
@@ -99,7 +99,11 @@ fun MiniPlayer(
                     )
                 }
 
-                IconButton(enabled = !loading, onClick = onRewind) {
+                val rewindPress = remember { MutableInteractionSource() }
+                IconButton(
+                    enabled = !loading, onClick = onRewind,
+                    interactionSource = rewindPress, modifier = Modifier.pressScale(rewindPress, 0.94f)
+                ) {
                     Icon(Icons.Default.Replay10, stringResource(R.string.player_rewind_10))
                 }
                 val playPauseSource = remember { MutableInteractionSource() }
@@ -120,10 +124,9 @@ fun MiniPlayer(
 
             if (loading) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
-            } else LinearProgressIndicator(
-                progress = { playbackState.progress },
-                modifier = Modifier.fillMaxWidth().height(3.dp)
-            )
+            } else {
+                PlaybackProgress(playbackState.progress, Modifier.fillMaxWidth().height(3.dp))
+            }
         }
     }
 }

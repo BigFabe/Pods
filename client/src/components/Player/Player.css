@@ -7,7 +7,7 @@
     padding: 0.85rem var(--spacing-lg);
     border: 1px solid var(--surface-border);
     border-radius: var(--radius-xl);
-    background: var(--color-bg-card);
+    background: var(--color-bg-secondary);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     box-shadow: var(--shadow-xl);
@@ -23,7 +23,7 @@
 
 @media (max-width: 768px) {
     .audio-player {
-        bottom: 0.5rem;
+        bottom: calc(0.5rem + env(safe-area-inset-bottom));
         left: 0.5rem;
         right: 0.5rem;
         padding: 0.75rem var(--spacing-md);
@@ -152,7 +152,8 @@
 .progress-slider-fill {
     position: absolute;
     top: 50%;
-    transform: translateY(-50%);
+    transform-origin: left center;
+    width: 100%;
     left: 0;
     height: 4px;
     background: var(--color-accent);
@@ -183,6 +184,9 @@
 }
 
 .player-title-clickable {
+    text-align: left;
+    background: none;
+    border: 0;
     cursor: pointer;
     transition: color var(--transition-base);
 }
@@ -277,7 +281,7 @@
     background: var(--color-bg-primary);
 
     /* Slide up from bottom */
-    animation: exp-slide-up 450ms var(--ease-drawer) both;
+    animation: exp-slide-up 360ms var(--ease-drawer) both;
 }
 
 /* Blurred artwork ambient background */
@@ -293,7 +297,7 @@
     transform: scale(1.05);
     z-index: 0;
     pointer-events: none;
-    animation: exp-bg-fade-in 450ms var(--ease-out) both;
+    animation: exp-bg-fade-in 360ms var(--ease-out) both;
 }
 
 html.theme-light .exp-bg {
@@ -569,7 +573,8 @@ html.theme-light .exp-bg {
 .exp-slider-fill {
     position: absolute;
     top: 50%;
-    transform: translateY(-50%);
+    transform-origin: left center;
+    width: 100%;
     left: 0;
     height: 4px;
     background: var(--color-accent);
@@ -1095,7 +1100,7 @@ html.theme-light .exp-bg {
 @media (max-width: 768px) {
     .audio-player {
         padding: 0.5rem var(--spacing-md);
-        padding-bottom: var(--spacing-lg);
+        padding-bottom: 0.5rem;
         backdrop-filter: blur(8px);
         -webkit-backdrop-filter: blur(8px);
     }
@@ -1135,7 +1140,7 @@ html.theme-light .exp-bg {
         display: none;
     }
 
-    .btn-icon {
+    .player-controls .btn-icon {
         width: 2.2rem;
         height: 2.2rem;
     }
@@ -1150,10 +1155,10 @@ html.theme-light .exp-bg {
     }
 
     .progress-slider {
-        height: 6px;
+        height: 100%;
     }
 
-    .progress-slider-fill {
+    .player-progress::before, .progress-slider-fill {
         height: 6px;
     }
 
@@ -1272,4 +1277,21 @@ html.browser-firefox.theme-light .exp-bg {
     opacity: 0.1;
     transform: none;
     animation: none;
+}
+
+@media (min-width: 769px) and (max-width: 980px) {
+    .audio-player { left: var(--spacing-md); }
+}
+.audio-player input:focus-visible, .exp input:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}
+.exp-panel, .exp-chapters-list { overscroll-behavior: contain; }
+@media (prefers-reduced-motion: no-preference) {
+    .exp-artwork { transition: transform 260ms var(--ease-out); }
+    .exp-artwork[data-playing="false"] { transform: scale(0.94); }
+    .audio-player { transition: transform 250ms var(--ease-out), opacity 170ms ease, border-color var(--transition-base); }
+    @starting-style {
+        .audio-player { transform: translateY(18px); opacity: 0; }
+    }
 }

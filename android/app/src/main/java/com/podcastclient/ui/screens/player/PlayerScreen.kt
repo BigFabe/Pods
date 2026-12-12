@@ -1,5 +1,10 @@
 package com.podcastclient.ui.screens.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import com.podcastclient.ui.theme.pressableClickable
+import com.podcastclient.ui.theme.Motion
 import com.podcastclient.ui.components.PlayPauseIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
@@ -104,13 +109,18 @@ fun PlayerScreen(
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val artScale by animateFloatAsState(
+                    if (playbackState.isPlaying) 1f else 0.94f,
+                    tween(260, easing = Motion.EaseOut), label = "Playback artwork"
+                )
                 AsyncImage(
                     model = playbackState.currentEpisode?.displayImageUrl,
                     contentDescription = playbackState.currentEpisode?.title,
                     modifier = Modifier
                         .size(albumArtSize)
+                        .graphicsLayer { scaleX = artScale; scaleY = artScale }
                         .clip(RoundedCornerShape(24.dp))
-                        .clickable { showEpisodeDescription = !showEpisodeDescription },
+                        .pressableClickable { showEpisodeDescription = !showEpisodeDescription },
                     contentScale = ContentScale.Fit
                 )
             }

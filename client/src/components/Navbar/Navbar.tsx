@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Headphones, Plus, Search, X } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nContext';
 import ConnectedClients from './ConnectedClients';
@@ -65,12 +65,12 @@ export default function Navbar() {
     return (
         <nav className="navbar">
             <div className="navbar-content">
-                <div className="navbar-brand" onClick={() => navigate('/')}>
+                <Link className="navbar-brand" to="/">
                     <span className="navbar-logo">
                         <Headphones size={18} />
                     </span>
                     <h1 className="navbar-title">Podsi</h1>
-                </div>
+                </Link>
 
                 <form className="navbar-search" onSubmit={handleSearchSubmit} role="search">
                     <Search size={16} className="navbar-search-icon" aria-hidden="true" />

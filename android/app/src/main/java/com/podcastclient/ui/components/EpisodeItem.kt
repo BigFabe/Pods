@@ -24,7 +24,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,8 +79,8 @@ fun EpisodeListItem(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (episode.completed) CompletedEpisodeAlpha else 1f)
+            .background(if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.075f) else MaterialTheme.colorScheme.surface)
             .clickable(enabled = onItemClick != null) { onItemClick?.invoke() }
-            .background(MaterialTheme.colorScheme.surface)
     ) {
         Row(
             modifier = Modifier
@@ -155,7 +154,7 @@ fun EpisodeListItem(
                 Spacer(modifier = Modifier.width(8.dp))
             }
         }
-        HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
+        HorizontalDivider(modifier = Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
     }
 }
 
@@ -209,8 +208,8 @@ private fun EpisodeProgressLine(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            LinearProgressIndicator(
-                progress = { episode.progressPercent },
+            PlaybackProgress(
+                fraction = episode.progressPercent,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 4.dp)
@@ -246,13 +245,13 @@ private fun EpisodeSecondaryAction(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+            color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
             modifier = Modifier.size(40.dp)
         ) {}
         PlayPauseIcon(
             playing = isPlaying,
             contentDescription = stringResource(if (isPlaying) R.string.common_pause else R.string.common_play),
-            tint = if (isPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+            tint = if (isPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(26.dp)
         )
     }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Clock } from 'lucide-react';
+import { Calendar, Play, Pause } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
 import { useI18n } from '../../contexts/I18nContext';
-import { usePlayerControls, usePlayerState } from '../../contexts/PlayerContext';
+import { useEpisodePlayback } from '../../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
 import { Episode } from '../../types/episode';
 import { formatDuration, formatRelativeDate, getProgress } from '../../utils/formatting';
@@ -49,6 +49,7 @@ function appendUniqueEpisodes(currentEpisodes: Episode[], nextEpisodes: Episode[
 
 export default function RecentEpisodesShowcase() {
     const [episodes, setEpisodes] = useState<Episode[]>([]);
+    const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [hasMoreEpisodes, setHasMoreEpisodes] = useState(true);
@@ -58,8 +59,7 @@ export default function RecentEpisodesShowcase() {
     const [imageStatuses, setImageStatuses] = useState<Record<string, 'loading' | 'loaded' | 'error'>>({});
     const [imageLoaderVisible, setImageLoaderVisible] = useState(false);
     const { locale, t } = useI18n();
-    const { currentEpisode } = usePlayerState();
-    const { play } = usePlayerControls();
+    const { playingId, handlePlay } = useEpisodePlayback();
     const navigate = useNavigate();
     const sentinelRef = useRef<HTMLDivElement | null>(null);
     const gridRef = useRef<HTMLDivElement | null>(null);
@@ -70,6 +70,7 @@ export default function RecentEpisodesShowcase() {
     }, [episodes]);
 
     const loadInitialEpisodes = useCallback(() => {
+        setFailed(false);
         setLoading(true);
         setImageStatuses({});
 
@@ -79,7 +80,7 @@ export default function RecentEpisodesShowcase() {
                 setHasMoreEpisodes(response.data.length === SHOWCASE_PAGE_SIZE);
                 setNextOffset(response.data.length);
             })
-            .catch((error) => console.error('Failed to load recent episodes showcase:', error))
+            .catch(() => setFailed(true))
             .finally(() => setLoading(false));
     }, []);
 
@@ -236,10 +237,6 @@ export default function RecentEpisodesShowcase() {
 
     useRefreshOnFocus(refreshEpisodes, { enabled: !loading && !loadingMore, enablePolling: false });
 
-    const handlePlay = useCallback((episode: Episode) => {
-        play(episode);
-    }, [play]);
-
     const handleEpisodeUpdate = useCallback((updatedEpisode: Episode) => {
         setEpisodes((prev) => prev.map((episode) =>
             episode.id === updatedEpisode.id ? { ...episode, ...updatedEpisode } : episode
@@ -262,7 +259,7 @@ export default function RecentEpisodesShowcase() {
             keys.push(getCoverImageKey(episode));
         }
 
-        if (episode.podcast_image || episode.image_url) {
+        if (!window.matchMedia('(max-width: 600px)').matches && (episode.podcast_image || episode.image_url)) {
             keys.push(getAvatarImageKey(episode));
         }
 
@@ -304,25 +301,34 @@ export default function RecentEpisodesShowcase() {
         );
     }
 
-    if (episodes.length === 0) {
-        return null;
+    if (failed || episodes.length === 0) {
+        return (
+            <div className="empty-state" role="status">
+                <h3>{t(failed ? 'showcase.failed' : 'showcase.empty')}</h3>
+                <button className="btn btn-primary" onClick={failed ? loadInitialEpisodes : () => navigate('/add')}>
+                    {t(failed ? 'showcase.retry' : 'navbar.addPodcast')}
+                </button>
+            </div>
+        );
     }
 
     return (
         <>
-            <section className="recent-showcase section-reveal">
-                {showImageLoader && imageLoaderVisible && (
-                    <div className="recent-showcase-image-loader" role="status" aria-live="polite">
-                        <div className="spinner recent-showcase-image-loader-spinner" aria-hidden="true"></div>
-                        <span>
-                            {t('common.imagesLoading', {
-                                loaded: trackedImageKeys.length - pendingTrackedImageCount,
-                                total: trackedImageKeys.length,
-                            })}
-                        </span>
-                    </div>
-                )}
-
+            <section className="recent-showcase">
+                <header className="recent-showcase-header">
+                    <h2>{t('recents.title')}</h2>
+                    {showImageLoader && imageLoaderVisible && (
+                        <div className="recent-showcase-image-loader" role="status" aria-live="polite">
+                            <div className="spinner recent-showcase-image-loader-spinner" aria-hidden="true"></div>
+                            <span>
+                                {t('common.imagesLoading', {
+                                    loaded: trackedImageKeys.length - pendingTrackedImageCount,
+                                    total: trackedImageKeys.length,
+                                })}
+                            </span>
+                        </div>
+                    )}
+                </header>
                 <div className="recent-showcase-grid" ref={gridRef}>
                     {episodes.map((episode, index) => {
                         const duration = episode.progress_duration || episode.duration;
@@ -334,7 +340,7 @@ export default function RecentEpisodesShowcase() {
                             ? getOptimizedImageUrl(episode.podcast_image, 640)
                             : undefined;
                         const coverImage = getOptimizedImageUrl(coverSource, 640);
-                        const coverImageSrcSet = getOptimizedImageSrcSet(coverSource, [320, 640]);
+                        const coverImageSrcSet = getOptimizedImageSrcSet(coverSource, [96, 160, 320, 640]);
                         const avatarSource = episode.podcast_image || episode.image_url;
                         const avatarImage = getOptimizedImageUrl(avatarSource, 96);
                         const avatarFallback = episode.image_url && episode.podcast_image && episode.image_url !== episode.podcast_image
@@ -345,14 +351,14 @@ export default function RecentEpisodesShowcase() {
                         return (
                             <article
                                 key={episode.id}
-                                className={`recent-showcase-card ${currentEpisode?.id === episode.id ? 'is-playing' : ''} ${isCompleted ? 'is-completed' : ''}`}
+                                className={`recent-showcase-card ${playingId === episode.id ? 'is-playing' : ''} ${isCompleted ? 'is-completed' : ''}`}
                             >
                                 <div className="recent-showcase-media">
                                     <button
                                         type="button"
                                         className="recent-showcase-thumbnail-button"
                                         onClick={() => handlePlay(episode)}
-                                        aria-label={`${episode.title} ${t('common.play').toLowerCase()}`}
+                                        aria-label={`${t(playingId === episode.id ? 'common.pause' : 'common.play')} · ${episode.title}`}
                                     >
                                         {coverImage ? (
                                             <ProgressiveImage
@@ -361,7 +367,7 @@ export default function RecentEpisodesShowcase() {
                                                 alt=""
                                                 className="recent-showcase-image"
                                                 srcSet={coverImageSrcSet}
-                                                sizes="(max-width: 768px) calc(100vw - 2rem), (max-width: 1040px) calc(50vw - 2rem), (max-width: 1280px) calc(33vw - 2rem), 320px"
+                                                sizes="(max-width: 600px) 96px, (max-width: 980px) 30vw, 240px"
                                                 loading={index < 8 ? 'eager' : 'lazy'}
                                                 decoding="async"
                                                 fetchPriority={index < 4 ? 'high' : shouldPrioritizeImage ? 'auto' : 'low'}
@@ -375,6 +381,9 @@ export default function RecentEpisodesShowcase() {
                                         {isAdFree(episode) && (
                                             <span className="recent-showcase-noad-banner">No Ads</span>
                                         )}
+                                        <span className="cover-play" aria-hidden="true">
+                                            {playingId === episode.id ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+                                        </span>
                                         <span className="recent-showcase-duration">{formatDuration(duration)}</span>
 
                                         {displayProgress > 0 && (
@@ -416,7 +425,7 @@ export default function RecentEpisodesShowcase() {
                                                     fallbackSrc={avatarFallback}
                                                     alt=""
                                                     className="recent-showcase-avatar-image"
-                                                    sizes="44px"
+                                                    sizes="24px"
                                                     loading={index < 8 ? 'eager' : 'lazy'}
                                                     decoding="async"
                                                     fetchPriority={shouldPrioritizeImage ? 'auto' : 'low'}
@@ -441,10 +450,6 @@ export default function RecentEpisodesShowcase() {
                                     <div className="recent-showcase-meta">
                                         <span className="meta-item flex-center">
                                             <Calendar size={12} /> {formatRelativeDate(episode.pub_date, locale)}
-                                        </span>
-                                        <span className="meta-dot">•</span>
-                                        <span className="meta-item flex-center">
-                                            <Clock size={12} /> {formatDuration(duration)}
                                         </span>
                                         {isAdFree(episode) && (
                                             <>

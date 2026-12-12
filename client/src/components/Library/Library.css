@@ -449,10 +449,9 @@ html.browser-firefox .episode-list {
 
 .recent-showcase-header {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: var(--spacing-lg);
-    flex-wrap: wrap;
+    min-height: 44px;
 }
 
 .recent-showcase-copy {
@@ -467,7 +466,7 @@ html.browser-firefox .episode-list {
 
 .recent-showcase-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 196px), 1fr));
     gap: clamp(1rem, 0.7rem + 0.9vw, 1.5rem);
 }
 
@@ -475,7 +474,7 @@ html.browser-firefox .episode-list {
     display: inline-flex;
     align-items: center;
     gap: 0.6rem;
-    margin: 0 0 1rem;
+    margin: 0;
     padding: 0.45rem 0.75rem;
     border: 1px solid var(--surface-border);
     border-radius: 999px;
@@ -501,7 +500,7 @@ html.browser-firefox .recent-showcase-image-loader {
 .recent-showcase-card {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 0.65rem;
 }
 
 @supports (content-visibility: auto) {
@@ -637,13 +636,13 @@ html.browser-firefox .recent-showcase-card.is-completed .recent-showcase-image {
     background: var(--color-accent);
 }
 
-.recent-showcase-listen-later-trigger {
+.recent-showcase-media .recent-showcase-listen-later-trigger {
     position: absolute;
-    left: 0.9rem;
-    bottom: 0.9rem;
+    right: 0.45rem;
+    top: 0.45rem;
     z-index: 2;
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: rgba(12, 12, 12, 0.78);
@@ -653,9 +652,7 @@ html.browser-firefox .recent-showcase-card.is-completed .recent-showcase-image {
     justify-content: center;
     cursor: pointer;
     box-shadow: var(--shadow-lg);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--transition-base), background var(--transition-base);
+    transition: opacity var(--transition-base), background var(--transition-base), var(--transition-press);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
 }
@@ -672,24 +669,11 @@ html.browser-firefox .recent-showcase-card.is-completed .recent-showcase-image {
     }
 }
 
-.recent-showcase-listen-later-trigger.active {
+.recent-showcase-media .recent-showcase-listen-later-trigger.active {
     opacity: 1;
     pointer-events: auto;
-    background: color-mix(in srgb, var(--color-accent) 28%, rgba(12, 12, 12, 0.86));
-    color: #fff;
-}
-
-.recent-showcase-media:focus-within .recent-showcase-listen-later-trigger,
-.recent-showcase-card.is-playing .recent-showcase-listen-later-trigger {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .recent-showcase-card:hover .recent-showcase-listen-later-trigger {
-        opacity: 1;
-        pointer-events: auto;
-    }
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
 }
 
 html.browser-firefox .recent-showcase-duration,
@@ -720,13 +704,13 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
 .recent-showcase-podcast-row {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.4rem;
     min-width: 0;
 }
 
 .recent-showcase-avatar {
-    width: 44px;
-    height: 44px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     border: 1px solid var(--surface-border);
     padding: 0;
@@ -882,13 +866,6 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
 /* ─── Responsive ─── */
 
 @media (max-width: 768px) {
-    .recent-showcase-header {
-        align-items: stretch;
-    }
-
-    .recent-showcase-grid {
-        grid-template-columns: 1fr;
-    }
 
     .recent-showcase-title {
         font-size: 0.96rem;
@@ -935,14 +912,179 @@ html.browser-firefox .recent-showcase-listen-later-trigger {
     }
 }
 
-@media (max-width: 1280px) {
-    .recent-showcase-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+.home-layout .recent-showcase { gap: 0.75rem; }
+.home-layout :is(.resume-heading, .recent-showcase-header) h2 {
+    font-size: clamp(1.15rem, 1rem + 0.6vw, 1.5rem);
+    letter-spacing: -0.035em;
+}
+.resume-heading {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 0.6rem;
+    color: var(--color-accent);
+    text-decoration: none;
+    margin-bottom: 0.5rem;
+}
+.resume-track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 3 * 12px) / 4);
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding: 4px;
+    margin: -4px;
+    scrollbar-width: thin;
+}
+.resume-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr auto;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 10px 12px 12px;
+    border-radius: 16px;
+    background: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--surface-border);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    scroll-snap-align: start;
+    transition: var(--transition-press), background var(--transition-base), border-color var(--transition-base);
+}
+.resume-card[data-playing="true"] {
+    background: var(--color-accent-light);
+    border-color: var(--color-accent);
+}
+.resume-card .progressive-image { width: 36px; height: 36px; border-radius: 9px; object-fit: cover; }
+.resume-card strong {
+    grid-column: 1 / -1;
+    align-self: start;
+    font-size: 0.94rem;
+    line-height: 1.32;
+    min-height: 2.64em;
+    overflow-wrap: anywhere;
+}
+.resume-show, .resume-time {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+.resume-time {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+.resume-time > span {
+    flex: 1;
+    height: 4px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+.resume-time > span > span {
+    display: block;
+    height: 100%;
+    background: var(--color-accent);
+    transform-origin: left;
+}
+.resume-play, .cover-play {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+}
+.cover-play {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 1;
+    background: white;
+    color: #181927;
+    box-shadow: var(--shadow-md);
+    transition: var(--transition-press), background var(--transition-fast);
+}
+.is-playing .cover-play { background: var(--color-accent); color: var(--color-accent-contrast); }
+.episode-title-clickable, .podcast-name-link {
+    background: none;
+    border: none;
+    text-decoration: none;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.episode-title-clickable { width: 100%; }
+.recent-showcase-media:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.recent-showcase-thumbnail-button:focus-visible { outline: none; }
+@media (hover: hover) and (pointer: fine) {
+    .resume-card:hover { border-color: var(--color-accent); }
+    .recent-showcase-thumbnail-button:hover .cover-play { transform: scale(1.07); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .resume-card:active { transform: scale(0.98); }
+    .recent-showcase-thumbnail-button:active .cover-play { transform: scale(0.93); }
+}
+@media (max-width: 1150px) {
+    .resume-track { grid-auto-columns: calc((100% - 24px) / 3); }
+}
+@media (max-width: 720px) {
+    .resume-track { grid-auto-columns: max(130px, (100% - 10px) / 2); gap: 10px; }
+    .resume-card { padding: 8px; gap: 6px; }
+    .resume-card .progressive-image { width: 30px; height: 30px; }
+    .resume-card strong { font-size: 0.875rem; }
+}
+@media (max-width: 600px) {
+    .recent-showcase-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .recent-showcase-card {
+        display: grid;
+        grid-template-columns: 76px minmax(0, 1fr) 44px;
+        align-items: center;
+        position: relative;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--surface-border);
+        contain-intrinsic-size: auto 100px;
     }
+    .recent-showcase-media { display: contents; }
+    .recent-showcase-thumbnail-button {
+        border-radius: 12px;
+        overflow: hidden;
+        height: 76px;
+        grid-column: 1;
+    }
+    .recent-showcase-thumbnail-button:focus-visible { outline: 2px solid var(--color-accent); }
+    .recent-showcase-media .recent-showcase-listen-later-trigger {
+        position: static;
+        grid-column: 3;
+        grid-row: 1;
+        opacity: 1;
+        pointer-events: auto;
+        background: transparent;
+        box-shadow: none;
+        color: var(--color-text-muted);
+        border: 0;
+        backdrop-filter: none;
+    }
+    .recent-showcase-media .recent-showcase-listen-later-trigger.active { color: var(--color-accent); background: var(--color-accent-light); }
+    .recent-showcase-details { grid-column: 2; grid-row: 1; gap: 3px; }
+    .recent-showcase-podcast-row { order: -1; }
+    .recent-showcase-podcast-button { font-size: 0.78rem; color: var(--color-accent); }
+    .recent-showcase-avatar, .recent-showcase-noad-banner { display: none; }
+    .recent-showcase-duration { bottom: 5px; right: 50%; transform: translateX(50%); font-size: 0.68rem; padding: 2px 4px; white-space: nowrap; }
+    .cover-play { left: 23px; bottom: 30px; width: 30px; height: 30px; }
+    .recent-showcase-title { font-size: 0.9rem; overflow-wrap: anywhere; }
+    .recent-showcase-header .recent-showcase-image-loader { font-size: 0.7rem; padding: 4px; max-width: 48%; }
 }
 
-@media (max-width: 1040px) {
-    .recent-showcase-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+@media (max-width: 360px) {
+    .resume-show { font-size: 0.7rem; }
+    .resume-card { gap: 5px; }
+    .resume-card .progressive-image { width: 26px; height: 26px; }
+    .resume-time { font-size: 0.7rem; }
 }

@@ -566,3 +566,15 @@ export function usePlayer() {
         ...controls
     }), [state, time, controls]);
 }
+
+// Episode lists only subscribe to track changes and play/pause, never to the clock.
+export function useEpisodePlayback() {
+    const { currentEpisode, isPlaying } = usePlayerState();
+    const { play, togglePlay } = usePlayerControls();
+    const handlePlay = useCallback((episode: Episode) => {
+        if (episode.id === currentEpisode?.id) togglePlay();
+        else play(episode);
+    }, [currentEpisode?.id, play, togglePlay]);
+
+    return { currentEpisode, playingId: isPlaying ? currentEpisode?.id : undefined, handlePlay };
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { usePlayer } from '../../contexts/PlayerContext';
 import { useI18n } from '../../contexts/I18nContext';
 import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, X, Bookmark, BookmarkCheck, ChevronDown, Info } from 'lucide-react';
@@ -6,7 +6,7 @@ import { podcastsApi } from '../../services/api';
 import { liveSync } from '../../services/liveSync';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { parseChaptersJson, EpisodeChapter } from '../../utils/formatting';
-import { lockBodyScroll } from '../../utils/scrollLock';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import ProgressiveImage from '../Common/ProgressiveImage';
 import Description from '../Common/Description';
 import './Player.css';
@@ -30,7 +30,8 @@ export default function AudioPlayer() {
     const [isInListenLater, setIsInListenLater] = useState(false);
     const [isExpandedPlayerOpen, setIsExpandedPlayerOpen] = useState(false);
     const [isClosingExpanded, setIsClosingExpanded] = useState(false);
-    const expRef = useRef<HTMLDivElement>(null);
+    const expRef = useDialogFocus(isExpandedPlayerOpen);
+    const descriptionRef = useDialogFocus(showDescription);
 
     useEffect(() => {
         if (currentEpisode?.id) {
@@ -68,7 +69,7 @@ export default function AudioPlayer() {
         if (isClosingExpanded) return;
         setIsClosingExpanded(true);
         const el = expRef.current;
-        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.activeElement?.matches(':focus-visible');
         if (el && !reduceMotion) {
             const onEnd = (e: AnimationEvent) => {
                 // Ignore animations bubbling up from children (e.g. background fade)
@@ -82,25 +83,24 @@ export default function AudioPlayer() {
             setIsExpandedPlayerOpen(false);
             setIsClosingExpanded(false);
         }
-    }, [isClosingExpanded]);
+    }, [expRef, isClosingExpanded]);
 
     useEffect(() => {
         if (!isExpandedPlayerOpen) return;
 
-        const unlock = lockBodyScroll();
         const handleEscape = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
-                closeExpandedPlayer();
+                if (showDescription) setShowDescription(false);
+                else closeExpandedPlayer();
             }
         };
 
         window.addEventListener('keydown', handleEscape);
 
         return () => {
-            unlock();
             window.removeEventListener('keydown', handleEscape);
         };
-    }, [closeExpandedPlayer, isExpandedPlayerOpen]);
+    }, [closeExpandedPlayer, isExpandedPlayerOpen, showDescription]);
 
     const toggleListenLater = async () => {
         if (!currentEpisode) return;
@@ -190,7 +190,7 @@ export default function AudioPlayer() {
 
     if (!currentEpisode) return null;
 
-    const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+    const progress = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
     const sourceImage = currentEpisode.image_url || currentEpisode.podcast_image;
     const episodeImage = getOptimizedImageUrl(sourceImage, 160) || '/icon-192.png';
     const episodeImageLarge = getOptimizedImageUrl(sourceImage, 1200) || episodeImage;
@@ -227,22 +227,24 @@ export default function AudioPlayer() {
                                 min="0"
                                 max={duration || 0}
                                 value={currentTime}
+                                aria-label={t('player.position')}
+                                aria-valuetext={formatTime(currentTime)}
                                 onChange={handleSeek}
                                 className="progress-slider"
                             />
                             <div
                                 className="progress-slider-fill"
-                                style={{ width: `${progress}%` }}
+                                style={{ transform: `translateY(-50%) scaleX(${progress})` }}
                             ></div>
                         </div>
 
                         <div className="player-info">
-                            <h4
+                            <button type="button"
                                 className="player-title player-title-clickable"
                                 onClick={openExpandedPlayer}
                             >
                                 {currentEpisode.title}
-                            </h4>
+                            </button>
                             <div className="player-time">
                                 {formatTime(currentTime)} / {formatTime(duration)}
                             </div>
@@ -284,6 +286,7 @@ export default function AudioPlayer() {
                                     max="1"
                                     step="0.01"
                                     value={volume}
+                                    aria-label={t('player.volume')}
                                     onChange={handleVolumeChange}
                                     className="volume-slider"
                                 />
@@ -294,7 +297,7 @@ export default function AudioPlayer() {
             </div>
 
             {isExpandedPlayerOpen && (
-                <div ref={expRef} className={`exp${isClosingExpanded ? ' exp--closing' : ''}`} onClick={closeExpandedPlayer}>
+                <div ref={expRef} role="dialog" aria-modal="true" aria-label={t('common.playback')} className={`exp${isClosingExpanded ? ' exp--closing' : ''}`} onClick={closeExpandedPlayer}>
                     <div className="exp-bg" style={{ backgroundImage: `url(${episodeImageLarge})` }} />
                     <div className="exp-panel" onClick={e => e.stopPropagation()}>
                         <header className="exp-topbar">
@@ -308,7 +311,7 @@ export default function AudioPlayer() {
                         </header>
 
                         <div className="exp-stage">
-                            <div className="exp-artwork">
+                            <div className="exp-artwork" data-playing={isPlaying}>
                                 <ProgressiveImage
                                     src={episodeImageLarge}
                                     fallbackSrc={sourceImage || '/icon-192.png'}
@@ -338,10 +341,12 @@ export default function AudioPlayer() {
                                         min="0"
                                         max={duration || 0}
                                         value={currentTime}
+                                        aria-label={t('player.position')}
+                                        aria-valuetext={formatTime(currentTime)}
                                         onChange={handleSeek}
                                         className="exp-slider"
                                     />
-                                    <div className="exp-slider-fill" style={{ width: `${progress}%` }} />
+                                    <div className="exp-slider-fill" style={{ transform: `translateY(-50%) scaleX(${progress})` }} />
                                 </div>
                                 <div className="exp-time">
                                     <span>{formatTime(currentTime)}</span>
@@ -411,6 +416,7 @@ export default function AudioPlayer() {
                                         max="1"
                                         step="0.01"
                                         value={volume}
+                                        aria-label={t('player.volume')}
                                         onChange={handleVolumeChange}
                                         className="exp-vol-slider"
                                     />
@@ -423,7 +429,7 @@ export default function AudioPlayer() {
 
             {showDescription && (
                 <div className="player-description-modal-overlay" onClick={() => setShowDescription(false)}>
-                    <div className="player-description-modal" onClick={e => e.stopPropagation()}>
+                    <div ref={descriptionRef} role="dialog" aria-modal="true" aria-label={currentEpisode.title} className="player-description-modal" onClick={e => e.stopPropagation()}>
                         <button
                             className="player-description-close"
                             onClick={() => setShowDescription(false)}

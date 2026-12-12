@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { podcastsApi } from '../services/api';
 import { useI18n } from '../contexts/I18nContext';
-import { usePlayerState, usePlayerControls } from '../contexts/PlayerContext';
+import { useEpisodePlayback } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { useProgressiveList } from '../hooks/useProgressiveList';
 import { Episode } from '../types/episode';
@@ -16,8 +16,7 @@ export default function CompletedEpisodesPage() {
     const [loading, setLoading] = useState(true);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const { t } = useI18n();
-    const { currentEpisode } = usePlayerState();
-    const { play } = usePlayerControls();
+    const { playingId, handlePlay } = useEpisodePlayback();
     const navigate = useNavigate();
     const {
         visibleItems,
@@ -40,10 +39,6 @@ export default function CompletedEpisodesPage() {
     }, [loadEpisodes]);
 
     useRefreshOnFocus(loadEpisodes, { enabled: !loading, enablePolling: false });
-
-    const handlePlay = useCallback((episode: Episode) => {
-        play(episode);
-    }, [play]);
 
     const handleTitleClick = useCallback((episode: Episode) => {
         setSelectedEpisode(episode);
@@ -85,7 +80,7 @@ export default function CompletedEpisodesPage() {
                             <EpisodeRow
                                 key={episode.id}
                                 episode={episode}
-                                isPlaying={currentEpisode?.id === episode.id}
+                                isPlaying={playingId === episode.id}
                                 onPlay={handlePlay}
                                 onTitleClick={handleTitleClick}
                             />

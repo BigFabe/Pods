@@ -7,7 +7,7 @@ import { Episode } from '../../types/episode';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { getPlaybackDeviceId } from '../../utils/playbackIdentity';
 import { isAdFree } from '../../utils/adBlocker';
-import { lockBodyScroll } from '../../utils/scrollLock';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import ProgressiveImage from '../Common/ProgressiveImage';
 import Description from '../Common/Description';
 import AiAdSkippingDebugModal from '../Settings/AiAdSkippingDebugModal';
@@ -72,9 +72,7 @@ export default function EpisodeDescriptionModal({
         setIsLoading(false);
     }, [episode.id, initialIsInListenLater, showEpisodeActions]);
 
-    useEffect(() => {
-        return lockBodyScroll();
-    }, []);
+    const dialog = useDialogFocus(true);
 
     const handleToggleListenLater = async () => {
         if (onToggleListenLater) {
@@ -150,7 +148,12 @@ export default function EpisodeDescriptionModal({
 
     return (
         <div className="description-modal-overlay" onClick={onClose}>
-            <div className="description-modal glass" onClick={e => e.stopPropagation()}>
+            <div ref={dialog} role="dialog" aria-modal="true" aria-label={episode.title}
+                className="description-modal glass" onClick={e => e.stopPropagation()}
+                onKeyDown={event => {
+                    if (showAiDebugModal) return;
+                    if (event.key === 'Escape') onClose();
+                }}>
                 <button
                     className="description-close"
                     onClick={onClose}
@@ -175,7 +178,7 @@ export default function EpisodeDescriptionModal({
                     <div className="description-meta">
                         <h3>{episode.title}</h3>
                         {episode.podcast_title && (
-                            <p
+                            <button type="button"
                                 className="description-podcast description-podcast-link"
                                 onClick={() => {
                                     if (episode.podcast_id) {
@@ -185,7 +188,7 @@ export default function EpisodeDescriptionModal({
                                 }}
                             >
                                 {episode.podcast_title}
-                            </p>
+                            </button>
                         )}
                         {isAdFree(episode) && (
                             <div style={{ marginTop: '0.4rem' }}>

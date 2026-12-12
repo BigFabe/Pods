@@ -1,5 +1,6 @@
 package com.podcastclient.ui.navigation
 
+import com.podcastclient.ui.theme.Motion
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -63,28 +64,28 @@ fun NavGraph(
         enterTransition = {
             when {
                 targetState.destination.route == Screen.Player.route ->
-                    slideInVertically(tween(370)) { it }
-                else -> slideInHorizontally(tween(310)) { it / 3 } + fadeIn(tween(240))
+                    slideInVertically(tween(350, easing = Motion.EaseDrawer)) { it }
+                else -> slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 3 } + fadeIn(tween(180, easing = Motion.EaseOut))
             }
         },
         exitTransition = {
             when {
                 targetState.destination.route == Screen.Player.route ->
-                    scaleOut(tween(370), targetScale = 0.94f) + fadeOut(tween(370), targetAlpha = 0.65f)
-                else -> slideOutHorizontally(tween(280)) { -it / 8 } + fadeOut(tween(220))
+                    scaleOut(tween(350, easing = Motion.EaseDrawer), targetScale = 0.94f) + fadeOut(tween(350, easing = Motion.EaseDrawer), targetAlpha = 0.65f)
+                else -> slideOutHorizontally(tween(210, easing = Motion.EaseOut)) { -it / 8 } + fadeOut(tween(170))
             }
         },
         popEnterTransition = {
             when {
                 initialState.destination.route == Screen.Player.route ->
-                    scaleIn(tween(320), initialScale = 0.94f) + fadeIn(tween(320), initialAlpha = 0.65f)
-                else -> slideInHorizontally(tween(280)) { -it / 8 } + fadeIn(tween(220))
+                    scaleIn(tween(280, easing = Motion.EaseDrawer), initialScale = 0.94f) + fadeIn(tween(280, easing = Motion.EaseDrawer), initialAlpha = 0.65f)
+                else -> slideInHorizontally(tween(210, easing = Motion.EaseOut)) { -it / 8 } + fadeIn(tween(170))
             }
         },
         popExitTransition = {
             when {
-                initialState.destination.route == Screen.Player.route -> slideOutVertically(tween(320)) { it }
-                else -> slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(220))
+                initialState.destination.route == Screen.Player.route -> slideOutVertically(tween(280, easing = Motion.EaseDrawer)) { it }
+                else -> slideOutHorizontally(tween(210, easing = Motion.EaseOut)) { it / 3 } + fadeOut(tween(170))
             }
         }
     ) {
@@ -209,8 +210,8 @@ private fun MainSections(
                 modifier = Modifier.weight(1f),
                 transitionSpec = {
                     val direction = targetState.ordinal.compareTo(initialState.ordinal)
-                    (slideInHorizontally(tween(290)) { direction * it / 7 } + fadeIn(tween(220))) togetherWith
-                        (slideOutHorizontally(tween(240)) { -direction * it / 10 } + fadeOut(tween(160)))
+                    (slideInHorizontally(tween(230, easing = Motion.EaseOut)) { direction * it / 12 } + fadeIn(tween(170))) togetherWith
+                        (slideOutHorizontally(tween(180, easing = Motion.EaseOut)) { -direction * it / 18 } + fadeOut(tween(130)))
                 },
                 label = "Section"
             ) { section ->

@@ -1,4 +1,5 @@
-import { Bookmark, History, House, PlayCircle, SlidersHorizontal, ArrowRight } from 'lucide-react';
+import { Library, Bookmark, History, House, PlayCircle, SlidersHorizontal, ArrowRight } from 'lucide-react';
+import { Suspense } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import Navbar from '../Navbar/Navbar';
 import { usePodcastLibrary } from '../../contexts/PodcastLibraryContext';
@@ -30,6 +31,11 @@ function LibrarySidebar() {
             icon: Bookmark,
         },
         {
+            to: '/podcasts',
+            label: t('nav.podcasts'),
+            icon: Library,
+        },
+        {
             to: '/completed',
             label: t('nav.history'),
             icon: History,
@@ -48,13 +54,15 @@ function LibrarySidebar() {
                     return (
                         <NavLink
                             key={to}
+                            title={label}
+                            aria-label={label}
                             to={to}
                             end
                             className={({ isActive }) =>
                                 `library-sidebar-shortcut${isActive ? ' library-sidebar-shortcut-active' : ''}`
                             }
                         >
-                            <Icon size={18} />
+                            <Icon size={20} aria-hidden="true" />
                             <span>{label}</span>
                         </NavLink>
                     );
@@ -141,7 +149,9 @@ export default function AppShell() {
 
                 <div className="app-shell-content">
                     <div className={`app-shell-content-inner${isFullWidthPage ? ' app-shell-content-inner-full-width' : ''}`}>
-                        <Outlet />
+                        <Suspense fallback={<div className="loading-container"><div className="spinner" /></div>}>
+                            <Outlet />
+                        </Suspense>
                     </div>
                 </div>
             </div>

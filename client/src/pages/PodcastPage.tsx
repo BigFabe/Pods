@@ -4,7 +4,7 @@ import { ArrowLeft, Bookmark, Scissors, Trash2 } from 'lucide-react';
 import { podcastsApi } from '../services/api';
 import { useI18n } from '../contexts/I18nContext';
 import { usePodcastLibrary } from '../contexts/PodcastLibraryContext';
-import { usePlayerState, usePlayerControls } from '../contexts/PlayerContext';
+import { useEpisodePlayback } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { useProgressiveList } from '../hooks/useProgressiveList';
 import { Episode } from '../types/episode';
@@ -27,8 +27,7 @@ export default function PodcastPage() {
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const { t } = useI18n();
     const { refreshPodcasts } = usePodcastLibrary();
-    const { currentEpisode } = usePlayerState();
-    const { play } = usePlayerControls();
+    const { playingId, handlePlay } = useEpisodePlayback();
     const navigate = useNavigate();
     const location = useLocation();
     const backTo = (location.state as { backTo?: string } | null)?.backTo || '/';
@@ -117,10 +116,6 @@ export default function PodcastPage() {
             setIsSavingAutoAdSkip(false);
         }
     };
-
-    const handlePlay = useCallback((episode: Episode) => {
-        play(episode);
-    }, [play]);
 
     const handleTitleClick = useCallback((episode: Episode) => {
         setSelectedEpisode(episode);
@@ -266,7 +261,7 @@ export default function PodcastPage() {
                                 <EpisodeRow
                                     key={episode.id}
                                     episode={episode}
-                                    isPlaying={currentEpisode?.id === episode.id}
+                                    isPlaying={playingId === episode.id}
                                     onPlay={handlePlay}
                                     onTitleClick={handleTitleClick}
                                     actionButton={<ListenLaterToggleButton episodeId={episode.id} />}

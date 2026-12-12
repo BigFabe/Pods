@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { podcastsApi } from '../services/api';
 import { useI18n } from '../contexts/I18nContext';
 import { useServerSettings } from '../contexts/ServerSettingsContext';
-import { usePlayerState, usePlayerTime, usePlayerControls } from '../contexts/PlayerContext';
+import { useEpisodePlayback, usePlayerTime } from '../contexts/PlayerContext';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { useProgressiveList } from '../hooks/useProgressiveList';
 import { Episode } from '../types/episode';
@@ -19,9 +19,8 @@ export default function ListenLaterPage() {
     const [episodes, setEpisodes] = useState<Episode[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
-    const { currentEpisode } = usePlayerState();
+    const { currentEpisode, playingId, handlePlay } = useEpisodePlayback();
     const { currentTime, duration } = usePlayerTime();
-    const { play } = usePlayerControls();
     const navigate = useNavigate();
     const {
         visibleItems,
@@ -55,10 +54,6 @@ export default function ListenLaterPage() {
     }, [completionThresholdPercent, currentEpisode, currentTime, duration]);
 
     useRefreshOnFocus(loadEpisodes, { enabled: !loading, enablePolling: false });
-
-    const handlePlay = useCallback((episode: Episode) => {
-        play(episode);
-    }, [play]);
 
     const handleTitleClick = useCallback((episode: Episode) => {
         setSelectedEpisode(episode);
@@ -114,7 +109,7 @@ export default function ListenLaterPage() {
                             <EpisodeRow
                                 key={episode.id}
                                 episode={episode}
-                                isPlaying={currentEpisode?.id === episode.id}
+                                isPlaying={playingId === episode.id}
                                 onPlay={handlePlay}
                                 onTitleClick={handleTitleClick}
                                 actionButton={

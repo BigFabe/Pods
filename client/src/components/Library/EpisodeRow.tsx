@@ -1,5 +1,5 @@
 import React, { memo, ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Play, Pause, Clock, Calendar, CheckCircle2 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
@@ -27,7 +27,6 @@ const EpisodeRow = memo(function EpisodeRow({
     actionButton,
     showPlayButton = true
 }: EpisodeRowProps) {
-    const navigate = useNavigate();
     const { locale, t } = useI18n();
     const duration = episode.progress_duration || episode.duration;
     const progress = getProgress(episode.current_time, duration);
@@ -36,13 +35,6 @@ const EpisodeRow = memo(function EpisodeRow({
     const displayImageFallback = episode.podcast_image && episode.image_url && episode.podcast_image !== episode.image_url
         ? getOptimizedImageUrl(episode.podcast_image, 160)
         : undefined;
-
-    const handlePodcastClick = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (episode.podcast_id) {
-            navigate(`/podcast/${episode.podcast_id}`);
-        }
-    };
 
     const handlePlayClick = (e: React.MouseEvent<HTMLButtonElement>) => {
         e.stopPropagation();
@@ -82,17 +74,16 @@ const EpisodeRow = memo(function EpisodeRow({
             </div>
 
             <div className="episode-info">
-                <span
-                    className={`podcast-name${episode.podcast_id ? ' podcast-name-link' : ''}`}
-                    onClick={handlePodcastClick}
-                >
-                    {episode.podcast_title}
-                </span>
-                <h4
-                    className="episode-title line-clamp-2 episode-title-clickable"
-                    onClick={() => onTitleClick(episode)}
-                >
-                    {episode.title}
+                {episode.podcast_id ? (
+                    <Link className="podcast-name podcast-name-link line-clamp-1"
+                        to={`/podcast/${episode.podcast_id}`} onClick={event => event.stopPropagation()}>
+                        {episode.podcast_title}
+                    </Link>
+                ) : <span className="podcast-name line-clamp-1">{episode.podcast_title}</span>}
+                <h4>
+                    <button type="button" className="episode-title line-clamp-2 episode-title-clickable">
+                        {episode.title}
+                    </button>
                 </h4>
                 <div className="episode-meta-row">
                     <span className="meta-item flex-center">

@@ -28,7 +28,7 @@ import { getAiAdJob, getAiAdJobForEpisode, listAiAdJobs, queueDebugEpisode, retr
 
 const router = Router();
 
-const DEFAULT_ACCENT_COLOR = '#dc2626';
+const DEFAULT_ACCENT_COLOR = '#5045bd';
 const DEFAULT_APP_LANGUAGE = 'de';
 const MAX_DEVICE_NAME_LENGTH = 60;
 type AppLanguage = 'de' | 'en';

@@ -16,7 +16,7 @@
 .home-layout {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-2xl);
+    gap: 1.5rem;
 }
 
 /* Home intro: just a clean heading, no card wrapper */
@@ -853,7 +853,7 @@
     }
 
     .home-layout {
-        gap: var(--spacing-xl);
+        gap: 1rem;
     }
 
     .page-header {

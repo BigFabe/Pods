@@ -16,7 +16,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 // Cookie helpers
 const COOKIE_NAME = 'podcast-theme';
 const COOKIE_EXPIRY_DAYS = 365;
-export const DEFAULT_ACCENT_COLOR = '#dc2626';
+export const DEFAULT_ACCENT_COLOR = '#5045bd';
 const ACCENT_STORAGE_KEY = 'podsi-accent-color';
 
 function normalizeHexColor(value: string): string | null {
@@ -125,12 +125,17 @@ function getAccentContrastColor(rgb: { r: number; g: number; b: number }): strin
     const b = toLinear(rgb.b);
     const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-    return luminance > 0.62 ? '#0f0f0f' : '#ffffff';
+    return luminance > 0.19 ? '#0f0f0f' : '#ffffff';
 }
 
 function buildAccentPalette(hex: string, theme: 'light' | 'dark') {
-    const rgb = hexToRgb(hex) || hexToRgb(DEFAULT_ACCENT_COLOR) || { r: 220, g: 38, b: 38 };
+    let rgb = hexToRgb(hex) || hexToRgb(DEFAULT_ACCENT_COLOR)!;
     const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    // Keep the saved hue, but lift dark accents off the dark player surface.
+    if (theme === 'dark' && hsl.l < 68) {
+        hsl.l = 74;
+        rgb = hslToRgb(hsl.h, hsl.s, hsl.l);
+    }
     const lightShift = hsl.l > 60 ? -10 : 8;
     const hoverL = clamp(hsl.l + lightShift, 18, 92);
     const hoverS = clamp(hsl.s + 6, 30, 100);
@@ -141,7 +146,7 @@ function buildAccentPalette(hex: string, theme: 'light' | 'dark') {
     const accentContrast = getAccentContrastColor(rgb);
 
     return {
-        accent: hex,
+        accent: rgbToHex(rgb.r, rgb.g, rgb.b),
         accentHover,
         accentLight,
         accentContrast
@@ -192,7 +197,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         const normalized = storedAccent ? normalizeHexColor(storedAccent) : null;
         return normalized || DEFAULT_ACCENT_COLOR;
     });
-    const [accentLoaded, setAccentLoaded] = useState(false);
     const hasAccentOverride = useRef(false);
 
     // Listen to system theme changes
@@ -220,7 +224,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         root.classList.add(`theme-${effectiveTheme}`);
 
         // Keep the status bar / browser chrome in sync with a manually chosen theme
-        const barColor = effectiveTheme === 'dark' ? '#161616' : '#ffffff';
+        const barColor = effectiveTheme === 'dark' ? '#1b1c29' : '#ffffff';
         document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
             meta.content = barColor;
         });
@@ -239,10 +243,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
                 }
             } catch (error) {
                 console.error('Failed to load accent color:', error);
-            } finally {
-                if (isMounted) {
-                    setAccentLoaded(true);
-                }
             }
         };
 
@@ -270,7 +270,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             return;
         }
 
-        if (!accentLoaded && !hasAccentOverride.current) {
+        if (!hasAccentOverride.current) {
             return;
         }
 
@@ -281,7 +281,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }, 450);
 
         return () => window.clearTimeout(timeout);
-    }, [accentColor, accentLoaded]);
+    }, [accentColor]);
 
     const setTheme = (newTheme: Theme) => {
         setThemeState(newTheme);

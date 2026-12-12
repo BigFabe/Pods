@@ -303,6 +303,11 @@ export const translations: Record<Language, TranslationMap> = {
         'addPodcast.categoryComedy': 'Comedy',
         'addPodcast.categoryNews': 'Nachrichten',
 
+        'showcase.empty': 'Keine neuen Folgen',
+        'showcase.failed': 'Folgen konnten nicht geladen werden',
+        'showcase.retry': 'Erneut versuchen',
+        'player.position': 'Wiedergabeposition',
+        'player.volume': 'Lautstärke',
         'showcase.loadMore': 'Mehr Folgen laden',
         'showcase.loadingMore': 'Lade weitere Folgen...',
 
@@ -627,6 +632,11 @@ export const translations: Record<Language, TranslationMap> = {
         'addPodcast.categoryComedy': 'Comedy',
         'addPodcast.categoryNews': 'News',
 
+        'showcase.empty': 'No new episodes',
+        'showcase.failed': 'Could not load episodes',
+        'showcase.retry': 'Try again',
+        'player.position': 'Playback position',
+        'player.volume': 'Volume',
         'showcase.loadMore': 'Load more episodes',
         'showcase.loadingMore': 'Loading more episodes...',
 

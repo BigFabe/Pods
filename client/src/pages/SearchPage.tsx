@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { podcastsApi } from '../services/api';
 import { useI18n } from '../contexts/I18nContext';
-import { usePlayerControls, usePlayerState } from '../contexts/PlayerContext';
+import { useEpisodePlayback } from '../contexts/PlayerContext';
 import type { Episode } from '../types/episode';
 import EpisodeRow from '../components/Library/EpisodeRow';
 import EpisodeDescriptionModal from '../components/Library/EpisodeDescriptionModal';
@@ -18,8 +18,7 @@ export default function SearchPage() {
     const [error, setError] = useState('');
     const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
     const [totalHits, setTotalHits] = useState(0);
-    const { currentEpisode } = usePlayerState();
-    const { play } = usePlayerControls();
+    const { playingId, handlePlay } = useEpisodePlayback();
     const query = useMemo(() => (searchParams.get('q') || '').trim(), [searchParams]);
     const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
@@ -70,10 +69,6 @@ export default function SearchPage() {
             cancelled = true;
         };
     }, [query, t]);
-
-    const handlePlay = useCallback((episode: Episode) => {
-        play(episode);
-    }, [play]);
 
     const handleTitleClick = useCallback((episode: Episode) => {
         setSelectedEpisode(episode);
@@ -129,7 +124,7 @@ export default function SearchPage() {
                             <EpisodeRow
                                 key={episode.id}
                                 episode={episode}
-                                isPlaying={currentEpisode?.id === episode.id}
+                                isPlaying={playingId === episode.id}
                                 onPlay={handlePlay}
                                 onTitleClick={handleTitleClick}
                                 actionButton={<ListenLaterToggleButton episodeId={episode.id} />}

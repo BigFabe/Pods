@@ -209,3 +209,23 @@
         justify-content: center;
     }
 }
+
+.description-podcast-link { border: 0; background: none; font-family: inherit; }
+.description-modal { overscroll-behavior: contain; }
+.description-close { width: 44px; height: 44px; }
+@media (max-width: 640px) {
+    .description-modal-overlay { align-items: flex-end; padding: 0; }
+    .description-modal {
+        margin: 0;
+        border-radius: 22px 22px 0 0;
+        padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .description-modal-overlay { transition: background-color 180ms ease; }
+    .description-modal { transition: transform 230ms var(--ease-out), opacity 160ms ease; }
+    @starting-style {
+        .description-modal-overlay { background-color: transparent; }
+        .description-modal { transform: scale(0.97) translateY(8px); opacity: 0; }
+    }
+}
