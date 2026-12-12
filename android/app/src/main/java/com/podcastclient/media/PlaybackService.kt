@@ -13,6 +13,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -137,6 +138,14 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
             .apply {
+                // Keep software decoding available on devices without variable-speed offload.
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setAudioOffloadPreferences(
+                        AudioOffloadPreferences.Builder()
+                            .setAudioOffloadMode(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+                            .setIsSpeedChangeSupportRequired(true)
+                            .build()
+                    ).build()
                 setPlaybackSpeed(defaultPlaybackSpeed)
                 addListener(playerListener)
             }
@@ -197,6 +206,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val mediaSessionCallback = object : MediaSession.Callback {
+        @OptIn(UnstableApi::class)
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo
@@ -357,10 +367,10 @@ class PlaybackService : MediaSessionService() {
                 stopProgressSaving()
                 progressSyncService.onPlaybackStopped()
                 // Only save progress if we actually started playing successfully
-                if (hasSuccessfullyStartedPlayback) {
-                    saveProgressNow()
+                if (player?.playbackState != Player.STATE_ENDED) {
+                    if (hasSuccessfullyStartedPlayback) saveProgressNow()
+                    else persistLastPlayedEpisodeAsync()
                 }
-                persistLastPlayedEpisodeAsync()
             }
         }
 
@@ -414,7 +424,6 @@ class PlaybackService : MediaSessionService() {
                 } else if (hasSuccessfullyStartedPlayback) {
                     // Only save progress for user-initiated seeks (not the initial seek).
                     saveProgressNow()
-                    checkCompletionThreshold()
                 }
             }
         }
@@ -442,7 +451,6 @@ class PlaybackService : MediaSessionService() {
             while (true) {
                 delay(PROGRESS_SAVE_INTERVAL)
                 saveProgressNow()
-                checkCompletionThreshold()
             }
         }
     }
@@ -462,32 +470,25 @@ class PlaybackService : MediaSessionService() {
         val episodeId = currentEpisodeId ?: return
         val p = player ?: return
 
-        val currentTime = p.currentPosition.toDouble() / 1000.0
         val currentPositionMs = p.currentPosition
+        val currentTime = currentPositionMs / 1000.0
         val duration = p.duration.toDouble() / 1000.0
 
+        // Capture the resumption snapshot before a slow upload can outlive the episode.
+        persistLastPlayedEpisodeAsync(currentPositionMs)
         if (duration <= 0) return
 
         val completed = forceCompleted || isCompletionThresholdReached(currentTime, duration)
 
+        val sessionId = currentPlaybackSessionId
         serviceScope.launch {
             progressRepository.saveProgress(
                 episodeId = episodeId,
                 currentTime = currentTime,
                 duration = duration,
                 completed = completed,
-                playbackSessionId = currentPlaybackSessionId
+                playbackSessionId = sessionId
             )
-
-            // Save last played episode for playback resumption (Bluetooth, Android Auto, etc.)
-            persistLastPlayedEpisode(currentPositionMs)
-        }
-    }
-
-    private fun checkCompletionThreshold() {
-        val p = player ?: return
-        if (isCompletionThresholdReached(p.currentPosition.toDouble(), p.duration.toDouble())) {
-            saveProgressNow(forceCompleted = true)
         }
     }
 
@@ -587,7 +588,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun persistLastPlayedEpisodeAsync(positionMs: Long? = null) {
         val resolvedPosition = resolveLastPlayedPosition(positionMs) ?: return
-        serviceScope.launch {
+        serviceScope.launch(Dispatchers.Main.immediate) {
             persistLastPlayedEpisode(resolvedPosition)
         }
     }
@@ -596,6 +597,7 @@ class PlaybackService : MediaSessionService() {
         return controller.packageName != packageName
     }
 
+    @OptIn(UnstableApi::class)
     private inner class ControllerAwarePlayer(player: Player) : ForwardingPlayer(player) {
         private fun currentRequestController(): MediaSession.ControllerInfo? {
             return mediaSession?.controllerForCurrentRequest

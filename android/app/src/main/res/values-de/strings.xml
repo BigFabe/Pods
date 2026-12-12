@@ -27,7 +27,6 @@
     <string name="setup_copy">Gib die URL deines Podcast-Servers ein, um loszulegen.</string>
     <string name="setup_server_url">Server-URL</string>
     <string name="setup_server_placeholder">https://…</string>
-    <string name="setup_get_started">Los geht’s</string>
     <string name="setup_syncing">Synchronisiere…</string>
     <string name="setup_first_sync_hint">Die erste Synchronisierung kann deutlich länger dauern als sonst. Bitte lass die App geöffnet.</string>
     <string name="setup_server_hint">Stelle sicher, dass dein Server läuft und von diesem Gerät erreichbar ist.</string>
@@ -72,7 +71,7 @@
     <string name="settings_full_sync_success">✓ Vollständige Synchronisierung erfolgreich abgeschlossen</string>
     <string name="settings_full_sync_error">✗ Synchronisierung fehlgeschlagen: %1$s</string>
     <string name="settings_about">Über</string>
-    <string name="settings_version">Version 1.0.0</string>
+    <string name="settings_version">Version %1$s</string>
     <string name="settings_debug">Debug</string>
     <string name="settings_app_logs">App-Protokolle</string>
     <string name="settings_entries">%1$d Einträge</string>
@@ -89,7 +88,6 @@
     <string name="settings_playback_range">Die Abspielgeschwindigkeit muss zwischen 0,5x und 3,0x liegen.</string>
     <string name="settings_android_device_name">Android-App</string>
 
-    <string name="home_title">Podcasts</string>
     <string name="drawer_home">Home</string>
     <string name="home_completed_episodes">Fertig gehörte Episoden</string>
     <string name="home_listen_later">Später hören</string>
@@ -101,7 +99,7 @@
     <string name="home_add_first_podcast">Tippe auf +, um deinen ersten Podcast hinzuzufügen.</string>
     <string name="home_see_all">Alle anzeigen</string>
     <string name="bottom_nav_podcasts">Podcasts</string>
-    <string name="bottom_nav_recent">Neue</string>
+    <string name="bottom_nav_recent">Neu</string>
     <string name="bottom_nav_continue">Weiter</string>
     <string name="bottom_nav_later">Später</string>
 
@@ -193,4 +191,13 @@
     <string name="media_unknown_podcast">Unbekannter Podcast</string>
     <string name="common_search">Suchen</string>
     <string name="common_no_search_results">Keine Ergebnisse</string>
+    <string name="nav_home">Start</string>
+    <string name="nav_menu">Menü öffnen</string>
+    <string name="minutes_left">Noch %1$d Min.</string>
+    <string name="home_update_failed">Bibliothek konnte nicht aktualisiert werden. Prüfe deine Verbindung.</string>
+    <string name="hide_played">Gehörte ausblenden</string>
+    <string name="server_connect">Server verbinden</string>
+    <string name="all_played">Alles gehört. Schalte den Filter aus, um alle Folgen zu sehen.</string>
+    <string name="loading_audio">Audio wird geladen…</string>
+    <string name="playback_failed">Wiedergabe fehlgeschlagen. Tippe auf Play, um es erneut zu versuchen.</string>
 </resources>

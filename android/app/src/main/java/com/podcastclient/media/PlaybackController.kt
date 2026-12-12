@@ -13,7 +13,6 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.podcastclient.R
-import com.podcastclient.data.repository.ProgressSyncService
 import com.podcastclient.data.repository.SettingsRepository
 import com.podcastclient.domain.model.EpisodeChapter
 import com.podcastclient.domain.model.Episode
@@ -26,10 +25,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import com.podcastclient.util.whileObserved
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -41,10 +44,11 @@ data class PlaybackState(
     val currentPositionMs: Long = 0,
     val durationMs: Long = 0,
     val playbackState: Int = Player.STATE_IDLE,
+    val failed: Boolean = false,
     val playbackSpeed: Float = 1.0f
 ) {
     val progress: Float
-        get() = if (durationMs > 0) currentPositionMs.toFloat() / durationMs else 0f
+        get() = if (durationMs > 0) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
 @Singleton
@@ -52,7 +56,6 @@ class PlaybackController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settingsRepository: SettingsRepository,
     private val progressRepository: ProgressRepository,
-    private val progressSyncService: ProgressSyncService,
     private val podcastRepository: PodcastRepository,
     private val logger: AppLogger
 ) {
@@ -63,7 +66,10 @@ class PlaybackController @Inject constructor(
         const val REMOTE_PROGRESS_LOOKUP_TIMEOUT_MS = 1_500L
     }
     private var controllerFuture: ListenableFuture<MediaController>? = null
-    private var mediaController: MediaController? = null
+    private val connection = MutableStateFlow<MediaController?>(null)
+    private val mediaController get() = connection.value
+    private val _pending = MutableStateFlow<Episode?>(null)
+    val pending = _pending.asStateFlow()
 
     private val _playbackState = MutableStateFlow(PlaybackState())
     val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
@@ -74,16 +80,29 @@ class PlaybackController @Inject constructor(
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
-    private var positionUpdateJob: Job? = null
+    private var playbackRequest: Job? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    init {
+        _playbackState.whileObserved(scope) {
+            updatePlaybackState()
+            isPlaying.collectLatest { active ->
+                while (active) {
+                    updatePlaybackState()
+                    delay(1000)
+                }
+            }
+        }
+    }
+
     fun initialize() {
+        if (controllerFuture != null) return
         val sessionToken = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
 
         controllerFuture?.addListener({
-            mediaController = controllerFuture?.get()
+            connection.value = controllerFuture?.get()
             mediaController?.addListener(playerListener)
             restoreEpisodeFromCurrentMediaItem()
             updatePlaybackState()
@@ -91,37 +110,30 @@ class PlaybackController @Inject constructor(
     }
 
     fun release() {
-        stopPositionUpdates()
+        playbackRequest?.cancel()
         mediaController?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
-        mediaController = null
+        connection.value = null
         controllerFuture = null
     }
 
-    fun playEpisode(episode: Episode, startPositionMs: Long = 0) {
-        _currentEpisode.value = episode
-
-        scope.launch {
-            hydrateCurrentEpisode(episode.id)
-        }
-
-        // Try to fetch the latest synced progress, but don't let a slow network block playback start.
-        scope.launch {
-            val latestProgress = try {
+    fun playEpisode(episode: Episode, explicitPositionMs: Long? = null) {
+        playbackRequest?.cancel()
+        _pending.value = episode
+        playbackRequest = scope.launch {
+            val latestProgress = if (explicitPositionMs == null) {
                 withTimeoutOrNull(REMOTE_PROGRESS_LOOKUP_TIMEOUT_MS) {
                     progressRepository.fetchProgressFromServer(episode.id)
                 }
-            } catch (e: Exception) {
-                logger.e(TAG, "Error fetching latest progress", e)
-                null
-            }
-            val syncedPositionMs = ((latestProgress?.currentTime ?: 0.0) * 1000).toLong()
-
-            val actualStartPosition = latestProgress?.let { syncedPositionMs } ?: startPositionMs
+            } else null
+            val actualStartPosition = resolveStartPosition(
+                explicitPositionMs, latestProgress?.currentTime ?: episode.currentTime,
+                latestProgress?.completed ?: episode.completed
+            )
             val defaultPlaybackRate = runCatching {
                 settingsRepository.getDefaultPlaybackRateSync()
             }.getOrDefault(1.0f)
-            logger.d(TAG, "Playing episode ${episode.id}: UI=$startPositionMs, synced=$syncedPositionMs, actual=$actualStartPosition")
+            ensureActive()
 
             val mediaMetadata = MediaMetadata.Builder()
                 .setTitle(episode.title)
@@ -136,13 +148,21 @@ class PlaybackController @Inject constructor(
                 .setMediaMetadata(mediaMetadata)
                 .build()
 
-            mediaController?.apply {
+            val controller = connection.filterNotNull().first()
+            controller.pause()
+            _currentEpisode.value = episode
+            controller.apply {
                 // Set media item with initial position to avoid race condition
                 // The second parameter is the start position in milliseconds
                 setMediaItem(mediaItem, actualStartPosition)
                 prepare()
                 setPlaybackSpeed(defaultPlaybackRate)
                 play()
+            }
+            updatePlaybackState()
+        }.also { request ->
+            request.invokeOnCompletion {
+                if (playbackRequest === request) _pending.value = null
             }
         }
     }
@@ -156,10 +176,13 @@ class PlaybackController @Inject constructor(
     }
 
     fun togglePlayPause() {
+        playbackRequest?.cancel()
         mediaController?.let {
-            if (it.isPlaying) {
+            if (it.playWhenReady && it.playbackState != Player.STATE_ENDED && it.playbackState != Player.STATE_IDLE) {
                 it.pause()
             } else {
+                if (it.playbackState == Player.STATE_ENDED) it.seekTo(0)
+                if (it.playbackState == Player.STATE_IDLE) it.prepare()
                 it.play()
             }
         }
@@ -241,6 +264,7 @@ class PlaybackController @Inject constructor(
     }
 
     fun stop() {
+        playbackRequest?.cancel()
         mediaController?.stop()
         _currentEpisode.value = null
         _isPlaying.value = false
@@ -249,13 +273,16 @@ class PlaybackController @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updatePlaybackState()
-            if (isPlaying) {
-                startPositionUpdates()
-                progressSyncService.onPlaybackStarted()
-            } else {
-                stopPositionUpdates()
-                progressSyncService.onPlaybackStopped()
-            }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
+        ) {
+            updatePlaybackState()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            updatePlaybackState()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -291,12 +318,16 @@ class PlaybackController @Inject constructor(
 
     private fun updatePlaybackState() {
         mediaController?.let { controller ->
-            _isPlaying.value = controller.isPlaying
+            val active = controller.isPlaying ||
+                (controller.playWhenReady && controller.playbackState == Player.STATE_BUFFERING)
+            _isPlaying.value = active
             _playbackState.value = PlaybackState(
-                isPlaying = controller.isPlaying,
+                isPlaying = active,
+                failed = controller.playerError != null,
                 currentEpisode = _currentEpisode.value,
                 currentPositionMs = controller.currentPosition,
-                durationMs = controller.duration.coerceAtLeast(0),
+                durationMs = controller.duration.takeIf { it > 0 }
+                    ?: ((_currentEpisode.value?.duration ?: 0) * 1000L).coerceAtLeast(0),
                 playbackState = controller.playbackState,
                 playbackSpeed = controller.playbackParameters.speed
             )
@@ -328,26 +359,9 @@ class PlaybackController @Inject constructor(
 
     private suspend fun hydrateCurrentEpisode(episodeId: Int): Episode? {
         val episode = podcastRepository.getEpisode(episodeId) ?: return null
+        if (mediaController?.currentMediaItem?.mediaId != episodeId.toString()) return null
         _currentEpisode.value = episode
         updatePlaybackState()
         return episode
-    }
-
-    private fun startPositionUpdates() {
-        if (positionUpdateJob?.isActive == true) return
-
-        positionUpdateJob = scope.launch(Dispatchers.Main.immediate) {
-            while (isActive) {
-                val controller = mediaController ?: break
-                if (!controller.isPlaying) break
-                updatePlaybackState()
-                delay(1000)
-            }
-        }
-    }
-
-    private fun stopPositionUpdates() {
-        positionUpdateJob?.cancel()
-        positionUpdateJob = null
     }
 }

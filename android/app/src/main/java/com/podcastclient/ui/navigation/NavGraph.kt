@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -55,7 +57,8 @@ fun NavGraph(
 ) {
     fun navigateMainSection(route: String) {
         navController.navigate(route) {
-            popUpTo(Screen.Home.route)
+            popUpTo(Screen.Home.route) { saveState = true }
+            restoreState = true
             launchSingleTop = true
         }
     }
@@ -95,16 +98,16 @@ fun NavGraph(
                     navController.navigate(Screen.AddPodcast.route)
                 },
                 onPodcastsClick = {
-                    navController.navigate(Screen.Podcasts.route)
+                    navigateMainSection(Screen.Podcasts.route)
                 },
                 onRecentsClick = {
-                    navController.navigate(Screen.Recents.route)
+                    navigateMainSection(Screen.Recents.route)
                 },
                 onContinueListeningClick = {
-                    navController.navigate(Screen.ContinueListening.route)
+                    navigateMainSection(Screen.ContinueListening.route)
                 },
                 onListenLaterClick = {
-                    navController.navigate(Screen.ListenLater.route)
+                    navigateMainSection(Screen.ListenLater.route)
                 },
                 onCompletedClick = {
                     navController.navigate(Screen.Completed.route)
@@ -121,8 +124,10 @@ fun NavGraph(
         }
 
         composable(Screen.Podcasts.route) {
+            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
             PodcastsScreen(
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                viewModel = hiltViewModel(home),
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
                 onPodcastsClick = { },
                 onRecentsClick = { navigateMainSection(Screen.Recents.route) },
                 onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
@@ -182,8 +187,10 @@ fun NavGraph(
         }
 
         composable(Screen.Recents.route) {
+            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
             RecentsScreen(
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                drawerViewModel = hiltViewModel(home),
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
                 onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
                 onRecentsClick = { },
                 onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },
@@ -207,8 +214,10 @@ fun NavGraph(
         }
 
         composable(Screen.ContinueListening.route) {
+            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
             ContinueListeningScreen(
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                drawerViewModel = hiltViewModel(home),
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
                 onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
                 onRecentsClick = { navigateMainSection(Screen.Recents.route) },
                 onContinueListeningClick = { },
@@ -232,8 +241,10 @@ fun NavGraph(
         }
 
         composable(Screen.ListenLater.route) {
+            val home = remember(it) { navController.getBackStackEntry(Screen.Home.route) }
             ListenLaterScreen(
-                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false) },
+                drawerViewModel = hiltViewModel(home),
+                onHomeClick = { navController.popBackStack(Screen.Home.route, inclusive = false, saveState = true) },
                 onPodcastsClick = { navigateMainSection(Screen.Podcasts.route) },
                 onRecentsClick = { navigateMainSection(Screen.Recents.route) },
                 onContinueListeningClick = { navigateMainSection(Screen.ContinueListening.route) },

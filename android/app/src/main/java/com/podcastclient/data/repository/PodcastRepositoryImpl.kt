@@ -22,6 +22,7 @@ import com.podcastclient.domain.model.PodcastSearchResult
 import com.podcastclient.domain.repository.PodcastRepository
 import com.podcastclient.util.AppLogger
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,7 +52,7 @@ class PodcastRepositoryImpl @Inject constructor(
     }
 
     override fun getPodcasts(): Flow<List<Podcast>> =
-        podcastDao.observeAll().map { list -> list.map { it.toDomain() } }
+        podcastDao.observeAll().map { list -> list.map { it.toDomain() } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     override suspend fun getPodcast(id: Int): Podcast? = podcastDao.getById(id)?.toDomain()
 
@@ -136,22 +137,22 @@ class PodcastRepositoryImpl @Inject constructor(
     }
 
     override fun getEpisodes(podcastId: Int): Flow<List<Episode>> =
-        episodeDao.observeByPodcast(podcastId).map { list -> list.map { it.toDomain() } }
+        episodeDao.observeByPodcast(podcastId).map { list -> list.map { it.toDomain() } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     override suspend fun getEpisode(id: Int): Episode? =
         episodeDao.getByIdWithPodcast(id)?.toDomain()
 
     override fun getRecentEpisodes(limit: Int): Flow<List<Episode>> =
-        episodeDao.observeRecent(limit).map { list -> list.map { it.toDomain() } }
+        episodeDao.observeRecent(limit).map { list -> list.map { it.toDomain() } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     override fun getContinueListening(limit: Int): Flow<List<Episode>> =
-        episodeDao.observeContinueListening(limit).map { list -> list.map { it.toDomain() } }
+        episodeDao.observeContinueListening(limit).map { list -> list.map { it.toDomain() } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     override fun getListenLater(limit: Int): Flow<List<Episode>> =
-        episodeDao.observeListenLater(limit).map { list -> list.map { it.toDomain() } }
+        episodeDao.observeListenLater(limit).map { list -> list.map { it.toDomain() } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     override fun getCompleted(limit: Int): Flow<List<Episode>> =
-        episodeDao.observeCompleted(limit).map { list -> list.map { it.toDomain() } }
+        episodeDao.observeCompleted(limit).map { list -> list.map { it.toDomain() } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     override suspend fun addToListenLater(episodeId: Int) = syncMutex.withLock {
         val mutationId = UUID.randomUUID().toString()

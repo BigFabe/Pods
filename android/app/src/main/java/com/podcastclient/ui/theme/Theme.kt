@@ -1,6 +1,9 @@
 package com.podcastclient.ui.theme
 
 import android.app.Activity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +38,9 @@ private val DarkColorScheme = darkColorScheme(
     background = BackgroundDark,
     onBackground = OnBackgroundDark,
     surfaceContainer = SurfaceContainerDark,
+    onSurfaceVariant = Color(0xFFC1C1D3),
+    outlineVariant = SurfaceVariantDark,
+    surfaceContainerHigh = Color(0xFF292A39),
     outline = OutlineDark
 )
 
@@ -53,13 +59,17 @@ private val LightColorScheme = lightColorScheme(
     background = BackgroundLight,
     onBackground = OnBackgroundLight,
     surfaceContainer = SurfaceContainerLight,
+    onSurfaceVariant = Color(0xFF58596E),
+    outlineVariant = SurfaceVariantLight,
+    surfaceContainerHigh = Color(0xFFE9E9F4),
     outline = OutlineLight
 )
 
 private val PodcastTypography = Typography().let { base ->
     base.copy(
-        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
         titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
         labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold)

@@ -1,6 +1,5 @@
 package com.podcastclient.media
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -64,13 +63,9 @@ class MediaButtonReceiver : BroadcastReceiver() {
         try {
             // Use startForegroundService - Media3 will handle the notification
             // when playback starts via onPlaybackResumption
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent)
-            } else {
-                context.startService(serviceIntent)
-            }
+            context.startForegroundService(serviceIntent)
             Log.d(TAG, "Started PlaybackService for media button handling")
-        } catch (e: ForegroundServiceStartNotAllowedException) {
+        } catch (e: IllegalStateException) {
             Log.w(TAG, "Foreground service start not allowed for media button", e)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start PlaybackService", e)

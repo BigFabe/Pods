@@ -1,5 +1,7 @@
 package com.podcastclient.ui.screens.continueListening
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,7 @@ import com.podcastclient.ui.components.MainDrawerDestination
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import com.podcastclient.ui.components.SearchTopAppBar
 import com.podcastclient.ui.components.searchScore
+import com.podcastclient.ui.components.rememberSearchResults
 import com.podcastclient.ui.screens.home.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,23 +46,13 @@ fun ContinueListeningScreen(
     drawerViewModel: HomeViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val drawerUiState by drawerViewModel.uiState.collectAsState()
-    val currentEpisode by playbackController.currentEpisode.collectAsState()
-    val isPlaying by playbackController.isPlaying.collectAsState()
-    val hasActiveEpisode = currentEpisode != null
-    var searchActive by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    val filteredEpisodes = remember(uiState.episodes, searchQuery) {
-        if (searchQuery.isBlank()) {
-            uiState.episodes
-        } else {
-            uiState.episodes
-                .mapNotNull { episode -> episode.searchScore(searchQuery)?.let { it to episode } }
-                .sortedBy { it.first }
-                .map { it.second }
-        }
-    }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val drawerUiState by drawerViewModel.uiState.collectAsStateWithLifecycle()
+    val currentEpisode by playbackController.currentEpisode.collectAsStateWithLifecycle()
+    val isPlaying by playbackController.isPlaying.collectAsStateWithLifecycle()
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val filteredEpisodes = rememberSearchResults(uiState.episodes, searchQuery) { item, query -> item.searchScore(query) }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -96,7 +89,7 @@ fun ContinueListeningScreen(
                     },
                     navigationIcon = {
                         IconButton(onClick = openDrawer) {
-                            Icon(Icons.Default.Menu, contentDescription = null)
+                            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.nav_menu))
                         }
                     },
                     scrollBehavior = scrollBehavior
@@ -143,7 +136,7 @@ fun ContinueListeningScreen(
                         .fillMaxSize()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(
-                        bottom = if (hasActiveEpisode) 80.dp else 16.dp
+                        bottom = 16.dp
                     )
                 ) {
                     items(filteredEpisodes, key = { it.id }) { episode ->
@@ -154,10 +147,7 @@ fun ContinueListeningScreen(
                                 if (currentEpisode?.id == episode.id) {
                                     playbackController.togglePlayPause()
                                 } else {
-                                    playbackController.playEpisode(
-                                        episode,
-                                        (episode.currentTime?.times(1000))?.toLong() ?: 0L
-                                    )
+                                    playbackController.playEpisode(episode)
                                 }
                             },
                             onItemClick = {

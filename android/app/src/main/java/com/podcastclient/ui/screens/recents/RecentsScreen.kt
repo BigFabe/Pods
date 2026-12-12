@@ -1,11 +1,14 @@
 package com.podcastclient.ui.screens.recents
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -23,6 +26,7 @@ import com.podcastclient.ui.components.MainDrawerDestination
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import com.podcastclient.ui.components.SearchTopAppBar
 import com.podcastclient.ui.components.searchScore
+import com.podcastclient.ui.components.rememberSearchResults
 import com.podcastclient.ui.screens.home.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,23 +47,17 @@ fun RecentsScreen(
     drawerViewModel: HomeViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val drawerUiState by drawerViewModel.uiState.collectAsState()
-    val currentEpisode by playbackController.currentEpisode.collectAsState()
-    val isPlaying by playbackController.isPlaying.collectAsState()
-    val hasActiveEpisode = currentEpisode != null
-    var searchActive by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    val filteredEpisodes = remember(uiState.episodes, searchQuery) {
-        if (searchQuery.isBlank()) {
-            uiState.episodes
-        } else {
-            uiState.episodes
-                .mapNotNull { episode -> episode.searchScore(searchQuery)?.let { it to episode } }
-                .sortedBy { it.first }
-                .map { it.second }
-        }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val drawerUiState by drawerViewModel.uiState.collectAsStateWithLifecycle()
+    val currentEpisode by playbackController.currentEpisode.collectAsStateWithLifecycle()
+    val isPlaying by playbackController.isPlaying.collectAsStateWithLifecycle()
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var hidePlayed by rememberSaveable { mutableStateOf(false) }
+    val visible = remember(uiState.episodes, hidePlayed) {
+        if (hidePlayed) uiState.episodes.filterNot { it.completed } else uiState.episodes
     }
+    val filteredEpisodes = rememberSearchResults(visible, searchQuery) { item, query -> item.searchScore(query) }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -96,7 +94,12 @@ fun RecentsScreen(
                     },
                     navigationIcon = {
                         IconButton(onClick = openDrawer) {
-                            Icon(Icons.Default.Menu, contentDescription = null)
+                            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.nav_menu))
+                        }
+                    },
+                    actions = {
+                        FilledIconToggleButton(checked = hidePlayed, onCheckedChange = { hidePlayed = it }) {
+                            Icon(Icons.Default.FilterList, stringResource(R.string.hide_played))
                         }
                     },
                     scrollBehavior = scrollBehavior
@@ -132,7 +135,7 @@ fun RecentsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = stringResource(R.string.common_no_search_results),
+                        text = stringResource(if (hidePlayed && searchQuery.isBlank()) R.string.all_played else R.string.common_no_search_results),
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }
@@ -143,7 +146,7 @@ fun RecentsScreen(
                         .fillMaxSize()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(
-                        bottom = if (hasActiveEpisode) 80.dp else 16.dp
+                        bottom = 16.dp
                     )
                 ) {
                     items(filteredEpisodes, key = { it.id }) { episode ->
@@ -154,10 +157,7 @@ fun RecentsScreen(
                                 if (currentEpisode?.id == episode.id) {
                                     playbackController.togglePlayPause()
                                 } else {
-                                    playbackController.playEpisode(
-                                        episode,
-                                        (episode.currentTime?.times(1000))?.toLong() ?: 0L
-                                    )
+                                    playbackController.playEpisode(episode)
                                 }
                             },
                             onItemClick = {

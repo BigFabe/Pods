@@ -33,7 +33,7 @@ interface ProgressDao {
     @Transaction
     suspend fun applyServerProgress(incoming: ProgressEntity) {
         val local = getById(incoming.episodeId)
-        if (local?.dirty == true) return
+        if (local == incoming || local?.dirty == true) return
         if (timestamp(local?.lastUpdated) > timestamp(incoming.lastUpdated)) return
         upsert(incoming)
     }

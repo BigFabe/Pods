@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.settings
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.podcastclient.BuildConfig
 import com.podcastclient.R
 import com.podcastclient.data.repository.AppLanguage
 import com.podcastclient.data.repository.AppearanceMode
@@ -77,8 +78,8 @@ fun SettingsScreen(
     onBackClick: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val logs by viewModel.logs.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val logs by viewModel.logs.collectAsStateWithLifecycle()
     var editingUrl by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
     var languageMenuExpanded by remember { mutableStateOf(false) }
@@ -369,7 +370,7 @@ fun SettingsScreen(
             item {
                 PreferenceRow(
                     title = stringResource(R.string.app_name),
-                    summary = stringResource(R.string.settings_version)
+                    summary = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)
                 )
             }
 

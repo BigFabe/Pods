@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
@@ -53,24 +54,24 @@ class SettingsRepository @Inject constructor(
         private const val DEFAULT_PLAYBACK_RATE = 1.0f
     }
 
-    val serverUrl: Flow<String> = dataStore.data.map { it[KEY_SERVER_URL] ?: "" }
+    val serverUrl: Flow<String> = dataStore.data.map { it[KEY_SERVER_URL] ?: "" }.distinctUntilChanged()
 
-    val setupCompleted: Flow<Boolean> = dataStore.data.map { it[KEY_SETUP_COMPLETED] ?: false }
+    val setupCompleted: Flow<Boolean> = dataStore.data.map { it[KEY_SETUP_COMPLETED] ?: false }.distinctUntilChanged()
 
     val appLanguage: Flow<AppLanguage> = dataStore.data.map {
         AppLanguage.fromCode(it[KEY_APP_LANGUAGE])
-    }
+    }.distinctUntilChanged()
 
     val appearanceMode: Flow<AppearanceMode> = dataStore.data.map {
         runCatching { AppearanceMode.valueOf(it[KEY_APPEARANCE_MODE] ?: AppearanceMode.SYSTEM.name) }
             .getOrDefault(AppearanceMode.SYSTEM)
-    }
+    }.distinctUntilChanged()
 
     val episodeBackgroundSyncMode: Flow<EpisodeBackgroundSyncMode> = dataStore.data.map {
         runCatching {
             EpisodeBackgroundSyncMode.valueOf(it[KEY_EPISODE_SYNC_MODE] ?: EpisodeBackgroundSyncMode.BATTERY_SAVER.name)
         }.getOrDefault(EpisodeBackgroundSyncMode.BATTERY_SAVER)
-    }
+    }.distinctUntilChanged()
 
     val episodeBackgroundSyncSettings: Flow<EpisodeBackgroundSyncSettings> = dataStore.data.map {
         EpisodeBackgroundSyncSettings(
@@ -80,15 +81,15 @@ class SettingsRepository @Inject constructor(
             requiresCharging = it[KEY_EPISODE_SYNC_CHARGING] ?: false,
             requiresBatteryNotLow = it[KEY_EPISODE_SYNC_BATTERY_NOT_LOW] ?: true
         )
-    }
+    }.distinctUntilChanged()
 
     val defaultPlaybackRate: Flow<Float> = dataStore.data.map {
         it[KEY_DEFAULT_PLAYBACK_RATE]?.toFloatOrNull() ?: DEFAULT_PLAYBACK_RATE
-    }
+    }.distinctUntilChanged()
 
     val completionThresholdPercent: Flow<Int> = dataStore.data.map {
         it[KEY_COMPLETION_THRESHOLD] ?: DEFAULT_COMPLETION_THRESHOLD
-    }
+    }.distinctUntilChanged()
 
     suspend fun setServerUrl(url: String) {
         dataStore.edit { it[KEY_SERVER_URL] = url.trim() }
@@ -178,6 +179,7 @@ class SettingsRepository @Inject constructor(
 
     /** Returns the stored device id, creating one on first use so the server can identify this install. */
     suspend fun getOrCreateDeviceId(): String {
+        dataStore.data.first()[KEY_DEVICE_ID]?.let { return it }
         val preferences = dataStore.edit {
             if (it[KEY_DEVICE_ID] == null) it[KEY_DEVICE_ID] = "android-" + UUID.randomUUID().toString()
         }

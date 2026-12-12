@@ -9,6 +9,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import com.podcastclient.util.AppLogger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 @HiltWorker
 class EpisodeSyncWorker @AssistedInject constructor(
@@ -16,6 +17,7 @@ class EpisodeSyncWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val podcastRepository: PodcastRepository,
     private val syncManager: SyncManager,
+    private val settings: SettingsRepository,
     private val logger: AppLogger
 ) : CoroutineWorker(context, workerParams) {
 
@@ -27,6 +29,7 @@ class EpisodeSyncWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         return try {
+            if (!settings.setupCompleted.first() || !settings.episodeBackgroundSyncSettings.first().enabled) return Result.success()
             if (!syncManager.shouldSync()) {
                 logger.i(TAG, "Skipping episode sync (recent sync already completed)")
                 return Result.success()

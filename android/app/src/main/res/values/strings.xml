@@ -27,7 +27,6 @@
     <string name="setup_copy">Enter your podcast server URL to get started.</string>
     <string name="setup_server_url">Server URL</string>
     <string name="setup_server_placeholder">https://…</string>
-    <string name="setup_get_started">Get started</string>
     <string name="setup_syncing">Syncing…</string>
     <string name="setup_first_sync_hint">The first sync can take noticeably longer than usual. Please keep the app open.</string>
     <string name="setup_server_hint">Make sure your server is running and reachable from this device.</string>
@@ -72,7 +71,7 @@
     <string name="settings_full_sync_success">✓ Full sync completed successfully</string>
     <string name="settings_full_sync_error">✗ Sync failed: %1$s</string>
     <string name="settings_about">About</string>
-    <string name="settings_version">Version 1.0.0</string>
+    <string name="settings_version">Version %1$s</string>
     <string name="settings_debug">Debug</string>
     <string name="settings_app_logs">App logs</string>
     <string name="settings_entries">%1$d entries</string>
@@ -89,7 +88,6 @@
     <string name="settings_playback_range">Playback speed must be between 0.5x and 3.0x.</string>
     <string name="settings_android_device_name">Android app</string>
 
-    <string name="home_title">Podcasts</string>
     <string name="drawer_home">Home</string>
     <string name="home_completed_episodes">Completed episodes</string>
     <string name="home_listen_later">Listen later</string>
@@ -193,4 +191,13 @@
     <string name="media_unknown_podcast">Unknown podcast</string>
     <string name="common_search">Search</string>
     <string name="common_no_search_results">No results</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_menu">Open menu</string>
+    <string name="minutes_left">%1$d min left</string>
+    <string name="home_update_failed">Couldn’t update your library. Check your connection.</string>
+    <string name="hide_played">Hide played</string>
+    <string name="server_connect">Connect to server</string>
+    <string name="all_played">You’re caught up. Turn off the filter to see played episodes.</string>
+    <string name="loading_audio">Loading audio…</string>
+    <string name="playback_failed">Playback failed. Tap play to retry.</string>
 </resources>

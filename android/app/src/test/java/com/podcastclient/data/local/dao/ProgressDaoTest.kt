@@ -60,12 +60,16 @@ class ProgressDaoTest {
 }
 
 // Exercises the DAO transaction bodies; Room's transaction generation is checked by the release build.
-private class MemoryDao : ProgressDao {
+internal class MemoryDao : ProgressDao {
     private val rows = mutableMapOf<Int, ProgressEntity>()
     override suspend fun upsert(progress: ProgressEntity) { rows[progress.episodeId] = progress }
     override suspend fun getById(episodeId: Int) = rows[episodeId]
     override fun observeById(episodeId: Int): Flow<ProgressEntity?> = flowOf(rows[episodeId])
-    override suspend fun getDirty() = rows.values.filter { it.dirty }
+    var dirtyReads = 0
+    override suspend fun getDirty(): List<ProgressEntity> {
+        dirtyReads++
+        return rows.values.filter { it.dirty }
+    }
     override suspend fun deleteByEpisodeId(episodeId: Int) { rows.remove(episodeId) }
     override suspend fun deleteByPodcast(podcastId: Int) { error("Not used by transaction-body tests") }
     override suspend fun clearAll() { rows.clear() }

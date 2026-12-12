@@ -26,7 +26,6 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import com.podcastclient.data.repository.AppLanguage
 import com.podcastclient.data.repository.AppearanceMode
 import com.podcastclient.data.repository.EpisodeBackgroundSyncSettings
 import com.podcastclient.data.repository.EpisodeSyncWorker
@@ -41,6 +40,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -68,11 +69,6 @@ class MainActivity : AppCompatActivity() {
 
         requestNotificationPermission()
 
-        val cachedLanguage = kotlinx.coroutines.runBlocking {
-            settingsRepository.getAppLanguageSync()
-        }
-        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(cachedLanguage.code))
-
         playbackController.initialize()
 
         observeEpisodeSyncSettings()
@@ -96,15 +92,17 @@ class MainActivity : AppCompatActivity() {
         })
 
         setContent {
-            val appearanceMode by settingsRepository.appearanceMode.collectAsState(initial = AppearanceMode.SYSTEM)
-            val appLanguage by settingsRepository.appLanguage.collectAsState(initial = cachedLanguage)
-            val setupCompleted by settingsRepository.setupCompleted.collectAsState(initial = false)
+            val cachedLanguage by settingsRepository.appLanguage.collectAsState(initial = null)
+            val appearanceMode by settingsRepository.appearanceMode.collectAsState(initial = null)
+            val setupCompleted by settingsRepository.setupCompleted.collectAsState(initial = null)
+            val appLanguage = cachedLanguage ?: return@setContent
+            val configured = setupCompleted ?: return@setContent
 
             LaunchedEffect(appLanguage) {
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(appLanguage.code))
             }
 
-            val darkTheme = when (appearanceMode) {
+            val darkTheme = when (appearanceMode ?: return@setContent) {
                 AppearanceMode.SYSTEM -> isSystemInDarkTheme()
                 AppearanceMode.LIGHT -> false
                 AppearanceMode.DARK -> true
@@ -116,7 +114,9 @@ class MainActivity : AppCompatActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val navController = rememberNavController()
-                    val startDestination = if (setupCompleted) Screen.Home.route else Screen.Setup.route
+                    val startDestination = remember {
+                        if (configured) Screen.Home.route else Screen.Setup.route
+                    }
 
                     NavGraph(
                         navController = navController,
@@ -133,9 +133,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun observeEpisodeSyncSettings() {
         lifecycleScope.launch {
-            settingsRepository.episodeBackgroundSyncSettings.collect { settings ->
-                scheduleEpisodeSync(settings)
-            }
+            combine(settingsRepository.setupCompleted, settingsRepository.episodeBackgroundSyncSettings) { ready, settings ->
+                if (ready) settings else settings.copy(enabled = false)
+            }.distinctUntilChanged().collect(::scheduleEpisodeSync)
         }
     }
 

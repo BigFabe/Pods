@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.episodeDetail
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,9 +66,9 @@ fun EpisodeDetailScreen(
 ) {
     @Suppress("UNUSED_VARIABLE")
     val selectedEpisodeId = episodeId
-    val uiState by viewModel.uiState.collectAsState()
-    val currentEpisode by playbackController.currentEpisode.collectAsState()
-    val isPlaying by playbackController.isPlaying.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentEpisode by playbackController.currentEpisode.collectAsStateWithLifecycle()
+    val isPlaying by playbackController.isPlaying.collectAsStateWithLifecycle()
     val episode = uiState.episode
     val showMiniPlayer = currentEpisode != null
 
@@ -120,10 +120,7 @@ fun EpisodeDetailScreen(
                             if (currentEpisode?.id == episode.id) {
                                 playbackController.togglePlayPause()
                             } else {
-                                playbackController.playEpisode(
-                                    episode,
-                                    ((episode.currentTime ?: 0.0) * 1000).toLong()
-                                )
+                                playbackController.playEpisode(episode)
                             }
                         },
                         onToggleListenLater = { viewModel.toggleListenLater() },

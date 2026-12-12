@@ -22,6 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -48,6 +52,7 @@ fun SearchTopAppBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable () -> Unit = {}
 ) {
+    androidx.activity.compose.BackHandler(enabled = searchActive, onBack = onCloseSearch)
     TopAppBar(
         modifier = modifier,
         title = {
@@ -91,7 +96,7 @@ private fun HeaderSearchField(
     query: String,
     onQueryChange: (String) -> Unit
 ) {
-    val focusRequester = FocusRequester()
+    val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val textStyle = LocalTextStyle.current.copy(
         color = MaterialTheme.colorScheme.onSurface,
@@ -126,6 +131,19 @@ private fun HeaderSearchField(
             }
         }
     )
+}
+
+@Composable
+fun <T> rememberSearchResults(items: List<T>, query: String, score: (T, String) -> Int?): List<T> {
+    if (query.isBlank()) return items
+    return produceState<List<T>>(initialValue = emptyList(), key1 = items, key2 = query) {
+        value = withContext(Dispatchers.Default) {
+            items.mapNotNull { item ->
+                ensureActive()
+                score(item, query)?.let { it to item }
+            }.sortedBy { it.first }.map { it.second }
+        }
+    }.value
 }
 
 fun Podcast.matchesSearch(query: String): Boolean = searchScore(query) != null
@@ -179,12 +197,19 @@ private fun String?.fieldSearchScore(query: String): Int? {
 }
 
 private fun String?.searchNormalize(): String {
-    return orEmpty()
-        .lowercase(Locale.getDefault())
-        .map { if (it.isLetterOrDigit()) it else ' ' }
-        .joinToString("")
-        .trim()
-        .replace(Regex("\\s+"), " ")
+    val source = orEmpty().lowercase(Locale.getDefault())
+    return buildString(source.length) {
+        var separator = false
+        for (char in source) {
+            if (char.isLetterOrDigit()) {
+                if (separator && isNotEmpty()) append(' ')
+                append(char)
+                separator = false
+            } else {
+                separator = true
+            }
+        }
+    }
 }
 
 private fun String.wordsStartWith(queryWords: List<String>): Boolean {

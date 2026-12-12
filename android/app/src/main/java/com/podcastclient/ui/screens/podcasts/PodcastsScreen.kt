@@ -1,5 +1,7 @@
 package com.podcastclient.ui.screens.podcasts
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +25,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +43,7 @@ import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import com.podcastclient.ui.components.PodcastGridItem
 import com.podcastclient.ui.components.SearchTopAppBar
 import com.podcastclient.ui.components.searchScore
+import com.podcastclient.ui.components.rememberSearchResults
 import com.podcastclient.ui.screens.home.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,21 +62,10 @@ fun PodcastsScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val currentEpisode by playbackController.currentEpisode.collectAsState()
-    val hasActiveEpisode = currentEpisode != null
-    var searchActive by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    val filteredPodcasts = remember(uiState.podcasts, searchQuery) {
-        if (searchQuery.isBlank()) {
-            uiState.podcasts
-        } else {
-            uiState.podcasts
-                .mapNotNull { podcast -> podcast.searchScore(searchQuery)?.let { it to podcast } }
-                .sortedBy { it.first }
-                .map { it.second }
-        }
-    }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val filteredPodcasts = rememberSearchResults(uiState.podcasts, searchQuery) { item, query -> item.searchScore(query) }
     val podcastRows = remember(filteredPodcasts) { filteredPodcasts.chunked(3) }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -113,7 +103,7 @@ fun PodcastsScreen(
                     },
                     navigationIcon = {
                         IconButton(onClick = openDrawer) {
-                            Icon(Icons.Default.Menu, contentDescription = null)
+                            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.nav_menu))
                         }
                     },
                     actions = {
@@ -123,16 +113,6 @@ fun PodcastsScreen(
                     },
                     scrollBehavior = scrollBehavior
                 )
-            },
-            floatingActionButton = {
-                FloatingActionButton(
-                    onClick = onAddPodcastClick,
-                    modifier = Modifier.padding(bottom = if (hasActiveEpisode) 80.dp else 16.dp),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.home_add_podcast))
-                }
             },
             bottomBar = {
                 PlaybackMiniPlayerBar(

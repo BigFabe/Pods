@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.home
 
+import com.podcastclient.util.whileObserved
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.podcastclient.data.repository.SyncManager
@@ -15,12 +16,14 @@ import javax.inject.Inject
 
 data class HomeUiState(
     val podcasts: List<Podcast> = emptyList(),
-    val continueListening: List<Episode> = emptyList(),
-    val recentEpisodes: List<Episode> = emptyList(),
-    val listenLater: List<Episode> = emptyList(),
-    val isRecentEpisodesLoading: Boolean = true,
     val isLoading: Boolean = true,
     val error: String? = null
+)
+
+data class HomeEpisodes(
+    val continueListening: List<Episode> = emptyList(),
+    val recentEpisodes: List<Episode> = emptyList(),
+    val isRecentEpisodesLoading: Boolean = true
 )
 
 @HiltViewModel
@@ -37,6 +40,9 @@ class HomeViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    private val _episodes = MutableStateFlow(HomeEpisodes())
+    val episodes = _episodes.asStateFlow()
 
     init {
         logger.i(TAG, "HomeViewModel initialized, loading cached data and starting background sync")
@@ -68,33 +74,33 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun loadData() {
-        viewModelScope.launch {
+        _uiState.whileObserved(viewModelScope) {
             podcastRepository.getPodcasts()
                 .catch { e ->
                     logger.e(TAG, "Failed to load podcasts: ${e.message}")
-                    _uiState.update { it.copy(error = e.message) }
+                    _uiState.update { it.copy(error = e.message, isLoading = false) }
                 }
                 .collect { podcasts ->
                     _uiState.update { it.copy(podcasts = podcasts, isLoading = false) }
                 }
         }
 
-        viewModelScope.launch {
+        _episodes.whileObserved(viewModelScope) {
             podcastRepository.getContinueListening()
                 .catch { e -> logger.e(TAG, "Failed to load continue listening: ${e.message}") }
                 .collect { episodes ->
-                    _uiState.update { it.copy(continueListening = episodes) }
+                    _episodes.update { it.copy(continueListening = episodes) }
                 }
         }
 
-        viewModelScope.launch {
+        _episodes.whileObserved(viewModelScope) {
             podcastRepository.getRecentEpisodes(10)
                 .catch { e ->
                     logger.e(TAG, "Failed to load recent episodes: ${e.message}")
-                    _uiState.update { it.copy(isRecentEpisodesLoading = false) }
+                    _episodes.update { it.copy(isRecentEpisodesLoading = false) }
                 }
                 .collect { episodes ->
-                    _uiState.update {
+                    _episodes.update {
                         it.copy(
                             recentEpisodes = episodes,
                             isRecentEpisodesLoading = false
@@ -102,14 +108,10 @@ class HomeViewModel @Inject constructor(
                     }
                 }
         }
+    }
 
-        viewModelScope.launch {
-            podcastRepository.getListenLater(10)
-                .catch { e -> logger.e(TAG, "Failed to load listen later: ${e.message}") }
-                .collect { episodes ->
-                    _uiState.update { it.copy(listenLater = episodes) }
-                }
-        }
+    fun dismissError() {
+        _uiState.update { it.copy(error = null) }
     }
 
     fun refresh() {

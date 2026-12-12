@@ -2,6 +2,7 @@ package com.podcastclient.domain.repository
 
 import com.podcastclient.domain.model.Progress
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 interface ProgressRepository {
     suspend fun getProgress(episodeId: Int): Progress?
@@ -13,6 +14,7 @@ interface ProgressRepository {
         completed: Boolean = false,
         playbackSessionId: String? = null
     )
+    val needsRetry: StateFlow<Boolean>
     suspend fun syncUnsyncedProgress()
 
     /** Fetch latest progress from server for a specific episode */

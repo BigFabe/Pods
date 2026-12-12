@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.addPodcast
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,7 +80,7 @@ fun AddPodcastScreen(
     onPodcastAdded: (Int) -> Unit,
     viewModel: AddPodcastViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val trimmedQuery = uiState.query.trim()
     val isInputFeedUrl = remember(trimmedQuery) { isLikelyFeedUrl(trimmedQuery) }
     val showSearchSection = !isInputFeedUrl && (

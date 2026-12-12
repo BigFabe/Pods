@@ -1,6 +1,7 @@
 package com.podcastclient.ui.screens.podcast
 
 import androidx.lifecycle.SavedStateHandle
+import com.podcastclient.util.whileObserved
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.podcastclient.domain.model.Episode
@@ -36,7 +37,7 @@ class PodcastDetailViewModel @Inject constructor(
     }
 
     private fun loadPodcast() {
-        viewModelScope.launch {
+        _uiState.whileObserved(viewModelScope) {
             podcastRepository.observePodcast(podcastId)
                 .catch { e -> _uiState.update { it.copy(error = e.message) } }
                 .collect { podcast ->
@@ -56,7 +57,7 @@ class PodcastDetailViewModel @Inject constructor(
     }
 
     private fun loadEpisodes() {
-        viewModelScope.launch {
+        _uiState.whileObserved(viewModelScope) {
             podcastRepository.getEpisodes(podcastId)
                 .catch { e -> _uiState.update { it.copy(error = e.message) } }
                 .collect { episodes ->

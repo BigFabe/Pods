@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.recents
 
+import com.podcastclient.util.whileObserved
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.podcastclient.domain.model.Episode
@@ -44,7 +45,7 @@ class RecentsViewModel @Inject constructor(
     }
 
     private fun loadEpisodes() {
-        viewModelScope.launch {
+        _uiState.whileObserved(viewModelScope) {
             podcastRepository.getRecentEpisodes(200)
                 .catch { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }
                 .collect { episodes ->

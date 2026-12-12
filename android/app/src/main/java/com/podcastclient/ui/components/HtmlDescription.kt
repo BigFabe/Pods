@@ -1,8 +1,6 @@
 package com.podcastclient.ui.components
 
-import android.os.Build
 import android.text.Html
-import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.method.LinkMovementMethod
@@ -108,9 +106,6 @@ fun HtmlDescription(
                 includeFontPadding = false
                 textSize = 16f
                 setLineSpacing(4f, 1.05f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    justificationMode = Layout.JUSTIFICATION_MODE_INTER_WORD
-                }
             }
         },
         update = { textView ->

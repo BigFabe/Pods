@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.continueListening
 
+import com.podcastclient.util.whileObserved
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.podcastclient.domain.model.Episode
@@ -44,7 +45,7 @@ class ContinueListeningViewModel @Inject constructor(
     }
 
     private fun loadEpisodes() {
-        viewModelScope.launch {
+        _uiState.whileObserved(viewModelScope) {
             // This is the dedicated screen; unlike the home preview it must not truncate.
             podcastRepository.getContinueListening(Int.MAX_VALUE)
                 .catch { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }

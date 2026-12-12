@@ -1,5 +1,6 @@
 package com.podcastclient.ui.screens.completed
 
+import com.podcastclient.util.whileObserved
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.podcastclient.domain.model.Episode
@@ -29,7 +30,7 @@ class CompletedViewModel @Inject constructor(
     }
 
     private fun loadEpisodes() {
-        viewModelScope.launch {
+        _uiState.whileObserved(viewModelScope) {
             // This is the dedicated screen; unlike previews it must not truncate.
             podcastRepository.getCompleted(Int.MAX_VALUE)
                 .catch { e -> _uiState.update { it.copy(error = e.message, isLoading = false) } }

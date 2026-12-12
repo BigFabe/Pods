@@ -1,12 +1,11 @@
 package com.podcastclient.ui.screens.player
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.podcastclient.ui.theme.pressableClickable
 import com.podcastclient.ui.theme.pressScale
-import com.podcastclient.ui.theme.Motion
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,14 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.podcastclient.R
@@ -56,12 +53,18 @@ fun PlayerScreen(
     onPodcastClick: (Int) -> Unit,
     playbackController: PlaybackController
 ) {
-    val playbackState by playbackController.playbackState.collectAsState()
+    val playbackState by playbackController.playbackState.collectAsStateWithLifecycle()
     var showChapterSheet by remember { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showEpisodeDescription by remember { mutableStateOf(false) }
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val albumArtSize = (screenWidth - 64.dp).coerceIn(220.dp, 380.dp)
+    val episode = playbackState.currentEpisode
+    val chapters = remember(episode?.chapters, episode?.description) {
+        episode?.chapters.orEmpty().ifEmpty { parseDescriptionChapters(episode?.description) }
+            .sortedBy { it.startTimeSeconds }
+    }
+    val configuration = LocalConfiguration.current
+    val compact = configuration.screenHeightDp < 600 || configuration.fontScale > 1.3f
+    val albumArtSize = if (compact) 156.dp else (configuration.screenWidthDp.dp - 64.dp).coerceAtMost(380.dp)
 
     LaunchedEffect(playbackState.currentEpisode?.id) {
         showEpisodeDescription = false
@@ -69,8 +72,15 @@ fun PlayerScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("") },
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(R.string.settings_playback)) },
+                actions = {
+                    TextButton(onClick = { showSpeedSheet = true }) {
+                        Icon(Icons.Default.Speed, stringResource(R.string.player_playback_speed))
+                        Spacer(Modifier.width(4.dp))
+                        Text(formatPlaybackSpeed(playbackState.playbackSpeed))
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
@@ -82,12 +92,13 @@ fun PlayerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                .padding(paddingValues)
+                .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (compact) Modifier.padding(vertical = 12.dp) else Modifier.weight(1f))
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
@@ -97,6 +108,7 @@ fun PlayerScreen(
                     contentDescription = playbackState.currentEpisode?.title,
                     modifier = Modifier
                         .size(albumArtSize)
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable { showEpisodeDescription = !showEpisodeDescription },
                     contentScale = ContentScale.Fit
                 )
@@ -110,8 +122,8 @@ fun PlayerScreen(
             ) {
                 Text(
                     text = playbackState.currentEpisode?.podcastTitle.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -124,7 +136,7 @@ fun PlayerScreen(
                 )
                 Text(
                     text = playbackState.currentEpisode?.title ?: stringResource(R.string.player_empty),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -135,11 +147,6 @@ fun PlayerScreen(
                 )
             }
 
-            val officialChapters = playbackState.currentEpisode?.chapters.orEmpty()
-            val descriptionChapters = remember(playbackState.currentEpisode?.description) {
-                parseDescriptionChapters(playbackState.currentEpisode?.description)
-            }
-            val chapters = officialChapters.ifEmpty { descriptionChapters }
             val currentChapter = getCurrentChapter(
                 chapters = chapters,
                 positionMs = playbackState.currentPositionMs
@@ -148,7 +155,7 @@ fun PlayerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -159,7 +166,7 @@ fun PlayerScreen(
                 ) {
                     Icon(Icons.Default.Info, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.episode_description))
+                    Text(stringResource(R.string.episode_description), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (chapters.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(12.dp))
@@ -186,6 +193,11 @@ fun PlayerScreen(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    if (playbackState.failed) {
+                        Text(stringResource(R.string.playback_failed), color = MaterialTheme.colorScheme.error)
+                    } else if (playbackState.playbackState == androidx.media3.common.Player.STATE_BUFFERING) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
                     ProgressSlider(
                         playbackState = playbackState,
                         chapters = chapters,
@@ -194,34 +206,28 @@ fun PlayerScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    val nextChapter = getNextChapterStartMs(chapters, playbackState.currentPositionMs)
                     PlaybackControls(
                         isPlaying = playbackState.isPlaying,
                         hasChapters = chapters.isNotEmpty(),
-                        playbackSpeed = playbackState.playbackSpeed,
-                        onPlayPause = { playbackController.togglePlayPause() },
+                        hasNextChapter = nextChapter != null,
                         onPreviousChapter = {
                             getPreviousChapterStartMs(chapters, playbackState.currentPositionMs)?.let(playbackController::seekTo)
                         },
+                        onPlayPause = { playbackController.togglePlayPause() },
                         onSeekBackward = { playbackController.seekBackward() },
                         onSeekForward = { playbackController.seekForward() },
                         onNextChapter = {
-                            getNextChapterStartMs(chapters, playbackState.currentPositionMs)?.let(playbackController::seekTo)
-                        },
-                        onSpeedClick = { showSpeedSheet = true }
+                            nextChapter?.let(playbackController::seekTo)
+                        }
                     )
                 }
             }
         }
 
-        val officialSheetChapters = playbackState.currentEpisode?.chapters.orEmpty()
-        val descriptionSheetChapters = remember(playbackState.currentEpisode?.description) {
-            parseDescriptionChapters(playbackState.currentEpisode?.description)
-        }
-        val sheetChapters = officialSheetChapters.ifEmpty { descriptionSheetChapters }
-
-        if (showChapterSheet && sheetChapters.isNotEmpty()) {
+        if (showChapterSheet && chapters.isNotEmpty()) {
             ChapterPickerSheet(
-                chapters = sheetChapters,
+                chapters = chapters,
                 currentPositionMs = playbackState.currentPositionMs,
                 onDismiss = { showChapterSheet = false },
                 onChapterSelected = { chapter ->
@@ -286,67 +292,6 @@ private fun EpisodeDescriptionSheet(
 }
 
 @Composable
-private fun EpisodeFlipCard(
-    imageUrl: String?,
-    description: String?,
-    size: Dp,
-    showDescription: Boolean,
-    onToggle: () -> Unit
-) {
-    val rotationY by animateFloatAsState(
-        targetValue = if (showDescription) 180f else 0f,
-        animationSpec = tween(durationMillis = 400, easing = Motion.EaseInOut),
-        label = "episodeFlip"
-    )
-    val density = LocalDensity.current
-    val shape = RoundedCornerShape(16.dp)
-
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(shape)
-            .pressableClickable(pressedScale = 0.98f, onClick = onToggle)
-            .graphicsLayer {
-                this.rotationY = rotationY
-                cameraDistance = 18f * density.density
-            }
-    ) {
-        if (rotationY <= 90f) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { this.rotationY = 180f },
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = shape
-            ) {
-                val emptyText = stringResource(R.string.common_no_description_available)
-                val text = remember(description, emptyText) { formatEpisodeDescription(description, emptyText) }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 16,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun ProgressSlider(
     playbackState: PlaybackState,
@@ -364,15 +309,16 @@ private fun ProgressSlider(
 
     val maxValue = playbackState.durationMs.toFloat().coerceAtLeast(1f)
     val sliderState = remember(maxValue) {
-        SliderState(value = 0f, trackRange = 0f..maxValue)
+        SliderState(value = displayPosition.coerceIn(0f, maxValue), trackRange = 0f..maxValue)
     }
     SideEffect {
-        sliderState.value = displayPosition
+        sliderState.value = if (playbackState.durationMs > 0) displayPosition else 0f
     }
 
     Column {
         Slider(
             state = sliderState,
+            enabled = playbackState.durationMs > 0,
             onValueChange = {
                 isUserDragging = true
                 sliderPosition = it
@@ -397,11 +343,13 @@ private fun ProgressSlider(
         ) {
             Text(
                 text = formatTime(displayPosition.toLong()),
-                style = MaterialTheme.typography.labelSmall
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
             )
             Text(
-                text = formatTime(playbackState.durationMs),
-                style = MaterialTheme.typography.labelSmall
+                text = if (playbackState.durationMs > 0) formatTime(playbackState.durationMs) else "–:––",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
             )
         }
     }
@@ -415,11 +363,11 @@ private fun ChapterSliderTrack(
     chapters: List<EpisodeChapter>
 ) {
     val density = LocalDensity.current
-    val trackHeightPx = with(density) { 3.dp.toPx() }
-    val gapPx = with(density) { 1.2.dp.toPx() }
+    val trackHeightPx = with(density) { 5.dp.toPx() }
+    val gapPx = with(density) { 4.dp.toPx() }
     val cornerRadius = with(density) { CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()) }
     val activeColor = MaterialTheme.colorScheme.primary
-    val inactiveColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    val inactiveColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
 
     val chapterFractions = remember(chapters, durationMs) {
         buildChapterFractions(chapters, durationMs)
@@ -428,7 +376,7 @@ private fun ChapterSliderTrack(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(4.dp)
+            .height(6.dp)
     ) {
         val valueRangeStart = sliderState.trackRange.start
         val valueRangeEnd = sliderState.trackRange.endInclusive
@@ -516,15 +464,13 @@ private fun buildChapterFractions(
 private fun PlaybackControls(
     isPlaying: Boolean,
     hasChapters: Boolean,
-    playbackSpeed: Float,
-    onPlayPause: () -> Unit,
+    hasNextChapter: Boolean,
     onPreviousChapter: () -> Unit,
+    onPlayPause: () -> Unit,
     onSeekBackward: () -> Unit,
     onSeekForward: () -> Unit,
     onNextChapter: () -> Unit,
-    onSpeedClick: () -> Unit
 ) {
-    val speedSource = remember { MutableInteractionSource() }
     val rewindSource = remember { MutableInteractionSource() }
     val playSource = remember { MutableInteractionSource() }
     val forwardSource = remember { MutableInteractionSource() }
@@ -536,28 +482,17 @@ private fun PlaybackControls(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
-            onClick = onSpeedClick,
-            interactionSource = speedSource,
-            modifier = Modifier.pressScale(speedSource, 0.95f).size(52.dp)
+            onClick = onPreviousChapter,
+            enabled = hasChapters,
+            modifier = Modifier.size(48.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = stringResource(R.string.player_playback_speed),
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = formatPlaybackSpeed(playbackSpeed),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1
-                )
-            }
+            Icon(Icons.Default.SkipPrevious, stringResource(R.string.player_previous_chapter))
         }
 
         IconButton(
             onClick = onSeekBackward,
             interactionSource = rewindSource,
-            modifier = Modifier.pressScale(rewindSource, 0.95f).size(56.dp)
+            modifier = Modifier.pressScale(rewindSource, 0.95f).size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Replay10,
@@ -566,7 +501,7 @@ private fun PlaybackControls(
             )
         }
 
-        IconButton(
+        FilledIconButton(
             onClick = onPlayPause,
             interactionSource = playSource,
             modifier = Modifier.pressScale(playSource, 0.95f).size(72.dp)
@@ -581,7 +516,7 @@ private fun PlaybackControls(
         IconButton(
             onClick = onSeekForward,
             interactionSource = forwardSource,
-            modifier = Modifier.pressScale(forwardSource, 0.95f).size(56.dp)
+            modifier = Modifier.pressScale(forwardSource, 0.95f).size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Forward30,
@@ -591,10 +526,10 @@ private fun PlaybackControls(
         }
 
         IconButton(
-            onClick = if (hasChapters) onNextChapter else onPreviousChapter,
-            enabled = hasChapters,
+            onClick = onNextChapter,
+            enabled = hasNextChapter,
             interactionSource = chapterSource,
-            modifier = Modifier.pressScale(chapterSource, 0.95f).size(52.dp)
+            modifier = Modifier.pressScale(chapterSource, 0.95f).size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.SkipNext,
@@ -612,7 +547,6 @@ private fun getCurrentChapter(
     if (chapters.isEmpty()) return null
     val currentSeconds = positionMs / 1000.0
     return chapters
-        .sortedBy { it.startTimeSeconds }
         .lastOrNull { it.startTimeSeconds <= currentSeconds + 1.0 }
         ?: chapters.firstOrNull()
 }
@@ -620,13 +554,12 @@ private fun getCurrentChapter(
 private fun getNextChapterStartMs(chapters: List<EpisodeChapter>, positionMs: Long): Long? {
     val currentSeconds = positionMs / 1000.0
     return chapters
-        .sortedBy { it.startTimeSeconds }
         .firstOrNull { it.startTimeSeconds > currentSeconds + 1.0 }
         ?.startTimeMs
 }
 
 private fun getPreviousChapterStartMs(chapters: List<EpisodeChapter>, positionMs: Long): Long? {
-    val sortedChapters = chapters.sortedBy { it.startTimeSeconds }
+    val sortedChapters = chapters
     if (sortedChapters.isEmpty()) return null
 
     val currentSeconds = positionMs / 1000.0
@@ -764,7 +697,7 @@ private fun ChapterPickerSheet(
     onDismiss: () -> Unit,
     onChapterSelected: (EpisodeChapter) -> Unit
 ) {
-    val sortedChapters = remember(chapters) { chapters.sortedBy { it.startTimeSeconds } }
+    val sortedChapters = chapters
     val currentChapter = remember(sortedChapters, currentPositionMs) {
         getCurrentChapter(sortedChapters, currentPositionMs)
     }
@@ -853,24 +786,6 @@ private fun formatPlaybackSpeed(speed: Float): String {
     return "${value}x"
 }
 
-private fun formatEpisodeDescription(description: String?, emptyText: String): String {
-    if (description.isNullOrBlank()) return emptyText
-
-    return description
-        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-        .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n")
-        .replace(Regex("<[^>]*>"), " ")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace(Regex("[\\t ]+"), " ")
-        .replace(Regex("\\n{3,}"), "\n\n")
-        .trim()
-}
-
 private fun formatTime(ms: Long): String {
     val totalSeconds = ms / 1000
     val hours = totalSeconds / 3600
@@ -878,8 +793,8 @@ private fun formatTime(ms: Long): String {
     val seconds = totalSeconds % 60
 
     return if (hours > 0) {
-        String.format("%d:%02d:%02d", hours, minutes, seconds)
+        String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
     } else {
-        String.format("%d:%02d", minutes, seconds)
+        String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
     }
 }

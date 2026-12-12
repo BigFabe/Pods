@@ -1,20 +1,21 @@
 package com.podcastclient.ui.components
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.podcastclient.ui.theme.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -38,6 +39,7 @@ import com.podcastclient.media.PlaybackState
 @Composable
 fun MiniPlayer(
     playbackState: PlaybackState,
+    onRewind: () -> Unit,
     onPlayPauseClick: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -47,11 +49,12 @@ fun MiniPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(72.dp)
+            .navigationBarsPadding()
+            .height(76.dp)
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
-        shadowElevation = 8.dp
+        shadowElevation = 1.dp
     ) {
         Column {
             Row(
@@ -62,10 +65,11 @@ fun MiniPlayer(
             ) {
                 AsyncImage(
                     model = episode.displayImageUrl,
-                    contentDescription = episode.title,
+                    contentDescription = null,
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .width(72.dp)
+                        .padding(start = 12.dp)
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentScale = ContentScale.Crop
                 )
@@ -77,49 +81,47 @@ fun MiniPlayer(
                 ) {
                     Text(
                         text = episode.title,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = episode.podcastTitle.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = when {
+                            playbackState.failed -> stringResource(R.string.playback_failed)
+                            playbackState.playbackState == androidx.media3.common.Player.STATE_BUFFERING ->
+                                stringResource(R.string.loading_audio)
+                            else -> episode.podcastTitle.orEmpty()
+                        },
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
+                IconButton(onClick = onRewind) {
+                    Icon(Icons.Default.Replay10, stringResource(R.string.player_rewind_10))
+                }
                 val playPauseSource = remember { MutableInteractionSource() }
-                IconButton(
+                FilledIconButton(
                     onClick = onPlayPauseClick,
                     interactionSource = playPauseSource,
-                    modifier = Modifier.pressScale(playPauseSource, 0.95f).size(56.dp)
+                    modifier = Modifier.padding(end = 10.dp).pressScale(playPauseSource, 0.95f).size(48.dp)
                 ) {
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = stringResource(if (playbackState.isPlaying) R.string.common_pause else R.string.common_play),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(34.dp)
                     )
                 }
             }
 
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
-                LinearProgressIndicator(
-                    progress = { playbackState.progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                )
-            }
+            LinearProgressIndicator(
+                progress = { playbackState.progress },
+                modifier = Modifier.fillMaxWidth().height(3.dp)
+            )
         }
     }
 }

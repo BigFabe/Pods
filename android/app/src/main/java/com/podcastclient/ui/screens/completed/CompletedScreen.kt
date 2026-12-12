@@ -1,5 +1,7 @@
 package com.podcastclient.ui.screens.completed
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +22,7 @@ import com.podcastclient.ui.components.EpisodeListItem
 import com.podcastclient.ui.components.PlaybackMiniPlayerBar
 import com.podcastclient.ui.components.SearchTopAppBar
 import com.podcastclient.ui.components.searchScore
+import com.podcastclient.ui.components.rememberSearchResults
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,22 +33,12 @@ fun CompletedScreen(
     viewModel: CompletedViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val currentEpisode by playbackController.currentEpisode.collectAsState()
-    val isPlaying by playbackController.isPlaying.collectAsState()
-    val hasActiveEpisode = currentEpisode != null
-    var searchActive by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    val filteredEpisodes = remember(uiState.episodes, searchQuery) {
-        if (searchQuery.isBlank()) {
-            uiState.episodes
-        } else {
-            uiState.episodes
-                .mapNotNull { episode -> episode.searchScore(searchQuery)?.let { it to episode } }
-                .sortedBy { it.first }
-                .map { it.second }
-        }
-    }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentEpisode by playbackController.currentEpisode.collectAsStateWithLifecycle()
+    val isPlaying by playbackController.isPlaying.collectAsStateWithLifecycle()
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val filteredEpisodes = rememberSearchResults(uiState.episodes, searchQuery) { item, query -> item.searchScore(query) }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -130,7 +123,7 @@ fun CompletedScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = paddingValues.calculateTopPadding(),
-                    bottom = if (hasActiveEpisode) 80.dp else 16.dp
+                    bottom = 16.dp
                 )
             ) {
                 items(filteredEpisodes, key = { it.id }) { episode ->
@@ -141,10 +134,7 @@ fun CompletedScreen(
                             if (currentEpisode?.id == episode.id) {
                                 playbackController.togglePlayPause()
                             } else {
-                                playbackController.playEpisode(
-                                    episode,
-                                    (episode.currentTime?.times(1000))?.toLong() ?: 0L
-                                )
+                                playbackController.playEpisode(episode)
                             }
                         },
                         onItemClick = {

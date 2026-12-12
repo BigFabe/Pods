@@ -1,46 +1,30 @@
 package com.podcastclient.ui.screens.home
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.Add
-
-
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Podcasts
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.podcastclient.R
+import com.podcastclient.domain.model.Episode
 import com.podcastclient.media.PlaybackController
-import com.podcastclient.ui.components.EpisodeItem
-import com.podcastclient.ui.components.PlaybackMiniPlayerBar
-import com.podcastclient.ui.components.PodcastGridItem
-import kotlinx.coroutines.launch
+import com.podcastclient.ui.components.*
+import kotlin.math.ceil
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,498 +42,198 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     playbackController: PlaybackController
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val currentEpisode by playbackController.currentEpisode.collectAsState()
-    val isPlaying by playbackController.isPlaying.collectAsState()
-    val hasActiveEpisode = currentEpisode != null
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    val podcastRows = remember(uiState.podcasts) { uiState.podcasts.chunked(3) }
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    fun navigateFromDrawer(action: () -> Unit) {
-        scope.launch {
-            drawerState.close()
-            action()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val episodes by viewModel.episodes.collectAsStateWithLifecycle()
+    val current by playbackController.currentEpisode.collectAsStateWithLifecycle()
+    val playing by playbackController.isPlaying.collectAsStateWithLifecycle()
+    val messages = remember { SnackbarHostState() }
+    val failure = stringResource(R.string.home_update_failed)
+    LaunchedEffect(state.error) {
+        if (state.error != null) {
+            messages.showSnackbar(failure)
+            viewModel.dismissError()
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
-                LazyColumn {
-                    item {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            selected = true,
-                            icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                            label = stringResource(R.string.drawer_home),
-                            onClick = { scope.launch { drawerState.close() } }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.History, contentDescription = null) },
-                            label = stringResource(R.string.recents_title),
-                            onClick = { navigateFromDrawer(onRecentsClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null) },
-                            label = stringResource(R.string.home_continue_listening),
-                            onClick = { navigateFromDrawer(onContinueListeningClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.Schedule, contentDescription = null) },
-                            label = stringResource(R.string.home_listen_later),
-                            onClick = { navigateFromDrawer(onListenLaterClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
-                            label = stringResource(R.string.home_completed_episodes),
-                            onClick = { navigateFromDrawer(onCompletedClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.Podcasts, contentDescription = null) },
-                            label = stringResource(R.string.home_your_podcasts),
-                            onClick = { navigateFromDrawer(onPodcastsClick) }
-                        )
-                    }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            label = stringResource(R.string.settings_title),
-                            onClick = { navigateFromDrawer(onSettingsClick) }
-                        )
-                    }
-                    item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
-                    items(uiState.podcasts, key = { it.id }) { podcast ->
-                        DrawerPodcastItem(
-                            title = podcast.title,
-                            imageUrl = podcast.imageUrl,
-                            onClick = { navigateFromDrawer { onPodcastClick(podcast.id) } }
-                        )
-                    }
-                    item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
-                    item {
-                        DrawerItem(
-                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                            label = stringResource(R.string.home_add_podcast),
-                            onClick = { navigateFromDrawer(onAddPodcastClick) }
-                        )
-                    }
-                }
-            }
-        }
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Scaffold(
+    fun play(episode: Episode) {
+        if (current?.id == episode.id) playbackController.togglePlayPause()
+        else playbackController.playEpisode(episode)
+    }
+
+    AppNavigationDrawer(
+        selectedDestination = MainDrawerDestination.Home,
+        podcasts = state.podcasts,
+        onHomeClick = {},
+        onPodcastsClick = onPodcastsClick,
+        onRecentsClick = onRecentsClick,
+        onContinueListeningClick = onContinueListeningClick,
+        onListenLaterClick = onListenLaterClick,
+        onCompletedClick = onCompletedClick,
+        onPodcastClick = onPodcastClick,
+        onAddPodcastClick = onAddPodcastClick,
+        onSettingsClick = onSettingsClick
+    ) { openDrawer ->
+        Scaffold(
+            snackbarHost = { SnackbarHost(messages) },
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.home_title)) },
+                    title = { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium) },
                     navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = null)
+                        IconButton(onClick = openDrawer) {
+                            Icon(Icons.Default.Menu, stringResource(R.string.nav_menu))
                         }
                     },
                     actions = {
-                        IconButton(onClick = onAddPodcastClick) {
-                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.home_add_podcast))
+                        IconButton(onClick = onSettingsClick) {
+                            Icon(Icons.Default.Settings, stringResource(R.string.settings_title))
                         }
-                    },
-                    scrollBehavior = scrollBehavior
+                        FilledIconButton(onClick = onAddPodcastClick, modifier = Modifier.padding(end = 8.dp)) {
+                            Icon(Icons.Default.Add, stringResource(R.string.home_add_podcast))
+                        }
+                    }
                 )
             },
-            floatingActionButton = {
-                FloatingActionButton(
-                    onClick = onAddPodcastClick,
-                    modifier = Modifier.padding(bottom = if (hasActiveEpisode) 80.dp else 16.dp),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.home_add_podcast))
-                }
-            },
-            bottomBar = {
-                PlaybackMiniPlayerBar(
-                    playbackController = playbackController,
-                    onMiniPlayerClick = onMiniPlayerClick
-                )
-            }
-        ) { paddingValues ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(bottom = 16.dp)
+            bottomBar = { PlaybackMiniPlayerBar(playbackController, onMiniPlayerClick) }
+        ) { padding ->
+            PullToRefreshBox(
+                isRefreshing = state.isLoading,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier.fillMaxSize().padding(padding)
             ) {
-                // Continue Listening Section
-            if (uiState.continueListening.isNotEmpty()) {
-                item {
-                    SectionHeader(
-                        title = stringResource(R.string.home_continue_listening),
-                        onSeeAllClick = onContinueListeningClick
-                    )
-                }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(uiState.continueListening, key = { it.id }) { episode ->
-                            EpisodeItem(
-                                episode = episode,
-                                isPlaying = currentEpisode?.id == episode.id && isPlaying,
-                                onPlayClick = {
-                                    if (currentEpisode?.id == episode.id) {
-                                        playbackController.togglePlayPause()
-                                    } else {
-                                        playbackController.playEpisode(
-                                            episode,
-                                            ((episode.currentTime ?: 0.0) * 1000).toLong()
-                                        )
-                                    }
-                                },
-                                onItemClick = {
-                                    onEpisodeClick(episode.id)
-                                },
-                                onAddToListenLater = { viewModel.addToListenLater(episode.id) },
-                                onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
-                                onMarkAsDone = {
-                                    viewModel.markAsDone(
-                                        episode.id,
-                                        episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
-                                    )
-                                },
-                                onResetProgress = { viewModel.resetProgress(episode.id) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Recent Episodes Section
-            if (uiState.isRecentEpisodesLoading || uiState.recentEpisodes.isNotEmpty()) {
-                item {
-                    SectionHeader(
-                        title = stringResource(R.string.home_recent_episodes),
-                        onSeeAllClick = if (uiState.recentEpisodes.isNotEmpty()) onRecentsClick else null
-                    )
-                }
-                item {
-                    if (uiState.isRecentEpisodesLoading && uiState.recentEpisodes.isEmpty()) {
-                        RecentEpisodesPlaceholderRow()
-                    } else {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(uiState.recentEpisodes, key = { it.id }) { episode ->
-                                EpisodeItem(
-                                    episode = episode,
-                                    isPlaying = currentEpisode?.id == episode.id && isPlaying,
-                                    onPlayClick = {
-                                        if (currentEpisode?.id == episode.id) {
-                                            playbackController.togglePlayPause()
-                                        } else {
-                                            playbackController.playEpisode(
-                                                episode,
-                                                ((episode.currentTime ?: 0.0) * 1000).toLong()
-                                            )
-                                        }
-                                    },
-                                    onItemClick = {
-                                        onEpisodeClick(episode.id)
-                                    },
-                                    onAddToListenLater = { viewModel.addToListenLater(episode.id) },
-                                    onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
-                                    onMarkAsDone = {
-                                        viewModel.markAsDone(
-                                            episode.id,
-                                            episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
-                                        )
-                                    },
-                                    onResetProgress = { viewModel.resetProgress(episode.id) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Listen Later Section
-            if (uiState.listenLater.isNotEmpty()) {
-                item {
-                    SectionHeader(
-                        title = stringResource(R.string.home_listen_later),
-                        onSeeAllClick = onListenLaterClick
-                    )
-                }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(uiState.listenLater, key = { it.id }) { episode ->
-                            EpisodeItem(
-                                episode = episode,
-                                isPlaying = currentEpisode?.id == episode.id && isPlaying,
-                                onPlayClick = {
-                                    if (currentEpisode?.id == episode.id) {
-                                        playbackController.togglePlayPause()
-                                    } else {
-                                        playbackController.playEpisode(
-                                            episode,
-                                            ((episode.currentTime ?: 0.0) * 1000).toLong()
-                                        )
-                                    }
-                                },
-                                onItemClick = {
-                                    onEpisodeClick(episode.id)
-                                },
-                                onAddToListenLater = { viewModel.addToListenLater(episode.id) },
-                                onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
-                                onMarkAsDone = {
-                                    viewModel.markAsDone(
-                                        episode.id,
-                                        episode.duration?.toDouble() ?: episode.currentTime ?: 0.0
-                                    )
-                                },
-                                onResetProgress = { viewModel.resetProgress(episode.id) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Your Podcasts Section
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.home_your_podcasts),
-                    onSeeAllClick = null
-                )
-            }
-
-            if (uiState.podcasts.isEmpty() && !uiState.isLoading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = stringResource(R.string.home_no_podcasts),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.home_add_first_podcast),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            } else {
-                // Podcast grid items - chunked into rows of 3 for proper lazy loading
-                itemsIndexed(
-                    items = podcastRows,
-                    key = { _, rowPodcasts -> rowPodcasts.first().id }
-                ) { _, rowPodcasts ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        rowPodcasts.forEach { podcast ->
-                            Box(
-                                modifier = Modifier.weight(1f)
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (episodes.continueListening.isNotEmpty()) {
+                        item("resume") {
+                            SectionHeader(R.string.home_continue_listening, onContinueListeningClick)
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                PodcastGridItem(
-                                    podcast = podcast,
-                                    onClick = { onPodcastClick(podcast.id) },
-                                    modifier = Modifier.padding(2.dp)
-                                )
+                                items(episodes.continueListening, key = { it.id }) { episode ->
+                                    ResumeCard(
+                                        episode, current?.id == episode.id && playing,
+                                        onPlay = { play(episode) },
+                                        onDetails = { onEpisodeClick(episode.id) },
+                                        modifier = Modifier.fillParentMaxWidth(
+                                            if (episodes.continueListening.size == 1) 1f else 0.93f
+                                        )
+                                    )
+                                }
                             }
                         }
-                        // Fill empty slots in last row
-                        repeat(3 - rowPodcasts.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+                    }
+                    if (state.podcasts.isNotEmpty()) {
+                        item("shows") {
+                            SectionHeader(R.string.home_your_podcasts, onPodcastsClick)
+                            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                items(state.podcasts, key = { it.id }) { podcast ->
+                                    PodcastGridItem(podcast, { onPodcastClick(podcast.id) }, Modifier.width(96.dp))
+                                }
+                            }
+                        }
+                    } else if (!state.isLoading) {
+                        item("empty") {
+                            Column(
+                                Modifier.fillMaxWidth().padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(Icons.Default.Podcasts, null, Modifier.size(72.dp), MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.home_no_podcasts), style = MaterialTheme.typography.titleLarge)
+                                Button(onClick = onAddPodcastClick, modifier = Modifier.padding(top = 16.dp)) {
+                                    Text(stringResource(R.string.home_add_podcast))
+                                }
+                            }
                         }
                     }
-                }
-            }
-            }
-        }
-        }
-
-            if (drawerState.isClosed) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(36.dp)
-                        .align(Alignment.CenterStart)
-                        .systemGestureExclusion()
-                        .pointerInput(Unit) {
-                            var totalDrag = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { totalDrag = 0f },
-                                onHorizontalDrag = { change, dragAmount ->
-                                    totalDrag += dragAmount
-                                    if (totalDrag > 10f) {
-                                        change.consume()
-                                        scope.launch { drawerState.open() }
-                                    }
-                                }
+                    if (episodes.recentEpisodes.isNotEmpty()) {
+                        item("recent") { SectionHeader(R.string.home_recent_episodes, onRecentsClick) }
+                        items(episodes.recentEpisodes, key = { it.id }) { episode ->
+                            EpisodeListItem(
+                                episode = episode,
+                                isPlaying = current?.id == episode.id && playing,
+                                onPlayClick = { play(episode) },
+                                onItemClick = { onEpisodeClick(episode.id) },
+                                onAddToListenLater = { viewModel.addToListenLater(episode.id) },
+                                onRemoveFromListenLater = { viewModel.removeFromListenLater(episode.id) },
+                                onMarkAsDone = {
+                                    viewModel.markAsDone(episode.id, episode.duration?.toDouble() ?: episode.currentTime ?: 0.0)
+                                },
+                                onResetProgress = { viewModel.resetProgress(episode.id) }
                             )
                         }
-                )
+                    } else if (episodes.isRecentEpisodesLoading && !state.isLoading) {
+                        item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DrawerPodcastItem(
-    title: String,
-    imageUrl: String?,
-    onClick: () -> Unit
-) {
+private fun SectionHeader(title: Int, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(
-            model = imageUrl,
-            contentDescription = title,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentScale = ContentScale.Crop
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
+        Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        TextButton(onClick = onClick) { Text(stringResource(R.string.home_see_all)) }
     }
 }
 
 @Composable
-private fun DrawerItem(
-    icon: @Composable () -> Unit,
-    label: String,
-    onClick: () -> Unit,
-    selected: Boolean = false
+private fun ResumeCard(
+    episode: Episode,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onDetails: () -> Unit,
+    modifier: Modifier
 ) {
-    NavigationDrawerItem(
-        selected = selected,
-        icon = icon,
-        label = { Text(label) },
-        onClick = onClick,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-    )
-}
-
-@Composable
-private fun RecentEpisodesPlaceholderRow() {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(3) {
-            EpisodeItemPlaceholder(modifier = Modifier.width(136.dp))
-        }
-    }
-}
-
-@Composable
-private fun EpisodeItemPlaceholder(
-    modifier: Modifier = Modifier
-) {
-    val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
-
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        onClick = onDetails,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(24.dp)
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .size(128.dp)
-                    .background(placeholderColor)
-            )
-            Column(modifier = Modifier.padding(4.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(16.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(placeholderColor)
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = episode.displayImageUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)),
+                    contentScale = ContentScale.Crop
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(12.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(placeholderColor)
-                )
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(
+                        episode.podcastTitle.orEmpty(), style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        episode.title, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun SectionHeader(
-    title: String,
-    onSeeAllClick: (() -> Unit)?
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 18.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        if (onSeeAllClick != null) {
-            TextButton(onClick = onSeeAllClick) {
-                Text(stringResource(R.string.home_see_all))
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    val duration = episode.duration ?: 0
+                    if (duration > 0) {
+                        val minutes = ceil((duration - (episode.currentTime ?: 0.0)) / 60).toInt().coerceAtLeast(0)
+                        Text(stringResource(R.string.minutes_left, minutes), style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { episode.progressPercent },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f)
+                        )
+                    }
+                }
+                FilledIconButton(onClick = onPlay, modifier = Modifier.size(52.dp)) {
+                    Icon(
+                        if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        stringResource(if (playing) R.string.common_pause else R.string.common_play),
+                        Modifier.size(32.dp)
+                    )
+                }
             }
         }
     }

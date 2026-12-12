@@ -11,6 +11,11 @@ import com.podcastclient.domain.repository.ProgressRepository
 import com.podcastclient.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.map
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -28,6 +33,12 @@ class ProgressRepositoryImpl @Inject constructor(
     private companion object {
         const val TAG = "ProgressRepository"
     }
+
+    // On cold start Room may contain writes from a previous process.
+    private val retry = MutableStateFlow(true)
+    override val needsRetry = retry.asStateFlow()
+    private val retryMutex = Mutex()
+    private val uploading = ConcurrentHashMap.newKeySet<ProgressEntity>()
 
     override suspend fun getProgress(episodeId: Int): Progress? =
         progressDao.getById(episodeId)?.toDomain()
@@ -52,69 +63,64 @@ class ProgressRepositoryImpl @Inject constructor(
             lastUpdated = clientUpdatedAt,
             dirty = true
         )
-        progressDao.upsert(entity)
-
-        runCatching {
-            val deviceId = settingsRepository.getOrCreateDeviceId()
-            val ack = api.saveProgress(
-                SaveProgressRequest(
-                    episodeId = episodeId,
-                    currentTime = currentTime,
-                    duration = duration,
-                    clientMutationId = UUID.randomUUID().toString(),
-                    clientUpdatedAt = clientUpdatedAt,
-                    deviceId = deviceId,
-                    sessionId = playbackSessionId
-                )
-            )
-            // Reconcile with the server's authoritative values.
-            progressDao.reconcileUpload(entity,
-                ProgressEntity(
-                    episodeId = episodeId,
-                    currentTime = ack.currentTime,
-                    duration = ack.duration,
-                    completed = ack.completed,
-                    lastUpdated = ack.lastUpdated ?: clientUpdatedAt,
-                    dirty = false
-                )
-            )
-        }.onFailure {
-            if (it is CancellationException) throw it
-            logger.w(TAG, "Failed to upload progress for episode $episodeId: ${it.message}")
+        uploading.add(entity)
+        try {
+            progressDao.upsert(entity)
+            upload(entity, playbackSessionId)
+        } catch (e: Exception) {
+            retry.value = true
+            throw e
+        } finally {
+            uploading.remove(entity)
         }
     }
 
-    override suspend fun syncUnsyncedProgress() {
-        val dirty = progressDao.getDirty()
-        if (dirty.isEmpty()) return
-        val deviceId = settingsRepository.getOrCreateDeviceId()
-        for (entry in dirty) {
-            runCatching {
-                val ack = api.saveProgress(
-                    SaveProgressRequest(
-                        episodeId = entry.episodeId,
-                        currentTime = entry.currentTime,
-                        duration = entry.duration,
-                        clientMutationId = UUID.randomUUID().toString(),
-                        clientUpdatedAt = entry.lastUpdated ?: OffsetDateTime.now().toString(),
-                        deviceId = deviceId,
-                        sessionId = null
-                    )
-                )
-                progressDao.reconcileUpload(entry,
-                    ProgressEntity(
-                        episodeId = entry.episodeId,
-                        currentTime = ack.currentTime,
-                        duration = ack.duration,
-                        completed = ack.completed,
-                        lastUpdated = ack.lastUpdated ?: entry.lastUpdated,
-                        dirty = false
-                    )
-                )
-            }.onFailure {
-                if (it is CancellationException) throw it
-                logger.w(TAG, "Failed syncing progress for episode ${entry.episodeId}: ${it.message}")
+    override suspend fun syncUnsyncedProgress() = retryMutex.withLock {
+        if (!retry.value) return@withLock
+        // Clear first so failures during this pass can request another one.
+        retry.value = false
+        try {
+            for (entry in progressDao.getDirty()) {
+                if (entry in uploading) {
+                    retry.value = true
+                } else if (progressDao.getById(entry.episodeId) == entry) {
+                    upload(entry, null)
+                }
             }
+        } catch (e: Exception) {
+            retry.value = true
+            throw e
+        }
+    }
+
+    private suspend fun upload(entry: ProgressEntity, sessionId: String?) {
+        try {
+            val ack = api.saveProgress(
+                SaveProgressRequest(
+                    episodeId = entry.episodeId,
+                    currentTime = entry.currentTime,
+                    duration = entry.duration,
+                    clientMutationId = UUID.randomUUID().toString(),
+                    clientUpdatedAt = entry.lastUpdated ?: OffsetDateTime.now().toString(),
+                    deviceId = settingsRepository.getOrCreateDeviceId(),
+                    sessionId = sessionId
+                )
+            )
+            progressDao.reconcileUpload(
+                entry,
+                ProgressEntity(
+                    episodeId = entry.episodeId,
+                    currentTime = ack.currentTime,
+                    duration = ack.duration,
+                    completed = ack.completed,
+                    lastUpdated = ack.lastUpdated ?: entry.lastUpdated,
+                    dirty = false
+                )
+            )
+        } catch (e: Exception) {
+            retry.value = true
+            if (e is CancellationException) throw e
+            logger.w(TAG, "Failed to upload progress for episode ${entry.episodeId}: ${e.message}")
         }
     }
 
