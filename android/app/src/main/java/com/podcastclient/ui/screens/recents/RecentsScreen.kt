@@ -68,6 +68,7 @@ fun RecentsScreen(
     }
 
     AppNavigationDrawer(
+        listState = listState,
         selectedDestination = MainDrawerDestination.Recents,
         podcasts = drawerUiState.podcasts,
         onHomeClick = onHomeClick,

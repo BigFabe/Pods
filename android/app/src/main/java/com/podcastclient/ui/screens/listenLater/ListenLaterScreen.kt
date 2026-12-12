@@ -65,6 +65,7 @@ fun ListenLaterScreen(
     }
 
     AppNavigationDrawer(
+        listState = listState,
         selectedDestination = MainDrawerDestination.ListenLater,
         podcasts = drawerUiState.podcasts,
         onHomeClick = onHomeClick,

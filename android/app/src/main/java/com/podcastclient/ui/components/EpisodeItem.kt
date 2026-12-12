@@ -52,7 +52,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val CompletedEpisodeAlpha = 0.6f
-private val ListEpisodeCoverSize = 64.dp
+private val ListEpisodeCoverSize = 50.dp
 
 @Composable
 fun EpisodeListItem(
@@ -88,12 +88,11 @@ fun EpisodeListItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 5.dp, bottom = 5.dp),
+                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .padding(vertical = 8.dp)
                     .size(ListEpisodeCoverSize)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -109,7 +108,7 @@ fun EpisodeListItem(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                    .padding(start = 10.dp, end = 4.dp)
             ) {
                 EpisodeStatusLine(
                     episode = episode,
@@ -158,7 +157,7 @@ fun EpisodeListItem(
                 Spacer(modifier = Modifier.width(8.dp))
             }
         }
-        HorizontalDivider(modifier = Modifier.padding(start = 92.dp))
+        HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
     }
 }
 
@@ -232,10 +231,7 @@ private fun EpisodeProgressLine(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp)
         )
-    } else {
-        Spacer(modifier = Modifier.height(18.dp))
     }
 }
 

@@ -77,6 +77,7 @@ fun PodcastsScreen(
     }
 
     AppNavigationDrawer(
+        listState = listState,
         selectedDestination = MainDrawerDestination.Podcasts,
         podcasts = uiState.podcasts,
         onHomeClick = onHomeClick,

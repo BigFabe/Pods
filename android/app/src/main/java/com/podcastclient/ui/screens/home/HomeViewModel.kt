@@ -22,6 +22,7 @@ data class HomeUiState(
 
 data class HomeEpisodes(
     val continueListening: List<Episode> = emptyList(),
+    val listenLater: List<Episode> = emptyList(),
     val recentEpisodes: List<Episode> = emptyList(),
     val isRecentEpisodesLoading: Boolean = true
 )
@@ -94,7 +95,13 @@ class HomeViewModel @Inject constructor(
         }
 
         _episodes.whileObserved(viewModelScope) {
-            podcastRepository.getRecentEpisodes(10)
+            podcastRepository.getListenLater(2)
+                .catch { e -> logger.e(TAG, "Failed to load listen later: ${e.message}") }
+                .collect { episodes -> _episodes.update { it.copy(listenLater = episodes) } }
+        }
+
+        _episodes.whileObserved(viewModelScope) {
+            podcastRepository.getRecentEpisodes(14)
                 .catch { e ->
                     logger.e(TAG, "Failed to load recent episodes: ${e.message}")
                     _episodes.update { it.copy(isRecentEpisodesLoading = false) }

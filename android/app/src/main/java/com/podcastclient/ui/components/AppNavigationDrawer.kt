@@ -1,39 +1,47 @@
 package com.podcastclient.ui.components
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,8 +60,10 @@ enum class MainDrawerDestination {
     Completed
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppNavigationDrawer(
+    listState: LazyListState,
     selectedDestination: MainDrawerDestination,
     podcasts: List<Podcast>,
     onHomeClick: () -> Unit,
@@ -69,6 +79,9 @@ fun AppNavigationDrawer(
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val showTabs by remember(listState) {
+        derivedStateOf { !listState.canScrollBackward || !listState.lastScrolledForward }
+    }
 
     fun navigateFromDrawer(action: () -> Unit) {
         scope.launch {
@@ -164,30 +177,40 @@ fun AppNavigationDrawer(
             }
         }
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
+        Column(
+            Modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+        ) {
+            Box(Modifier.weight(1f)) {
                 content { scope.launch { drawerState.open() } }
             }
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                @Composable
-                fun Tab(destination: MainDrawerDestination, label: Int, icon: ImageVector, action: () -> Unit) {
-                    val selected = selectedDestination == destination
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { if (!selected) action() },
-                        icon = { Icon(icon, contentDescription = null) },
-                        label = { Text(stringResource(label), maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.primary
+            AnimatedVisibility(
+                visible = showTabs,
+                enter = expandVertically(expandFrom = Alignment.Bottom),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom)
+            ) {
+                ShortNavigationBar(windowInsets = WindowInsets(0), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    @Composable
+                    fun Tab(destination: MainDrawerDestination, label: Int, icon: ImageVector, action: () -> Unit) {
+                        val selected = selectedDestination == destination
+                        ShortNavigationBarItem(
+                            selected = selected,
+                            onClick = { if (!selected) action() },
+                            icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(stringResource(label), maxLines = 1) },
+                            colors = ShortNavigationBarItemDefaults.colors(
+                                selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedTextColorTopIconPosition = MaterialTheme.colorScheme.primary
+                            )
                         )
-                    )
+                    }
+                    Tab(MainDrawerDestination.Home, R.string.nav_home, Icons.Default.Home, onHomeClick)
+                    Tab(MainDrawerDestination.Recents, R.string.bottom_nav_recent, Icons.Default.NewReleases, onRecentsClick)
+                    Tab(MainDrawerDestination.ListenLater, R.string.bottom_nav_later, Icons.Default.Schedule, onListenLaterClick)
+                    Tab(MainDrawerDestination.Podcasts, R.string.bottom_nav_podcasts, Icons.Default.Podcasts, onPodcastsClick)
                 }
-                Tab(MainDrawerDestination.Home, R.string.nav_home, Icons.Default.Home, onHomeClick)
-                Tab(MainDrawerDestination.Recents, R.string.bottom_nav_recent, Icons.Default.NewReleases, onRecentsClick)
-                Tab(MainDrawerDestination.ListenLater, R.string.bottom_nav_later, Icons.Default.Schedule, onListenLaterClick)
-                Tab(MainDrawerDestination.Podcasts, R.string.bottom_nav_podcasts, Icons.Default.Podcasts, onPodcastsClick)
             }
         }
     }

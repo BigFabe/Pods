@@ -50,7 +50,7 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .height(76.dp)
+            .height(60.dp)
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
@@ -68,7 +68,7 @@ fun MiniPlayer(
                     contentDescription = null,
                     modifier = Modifier
                         .padding(start = 12.dp)
-                        .size(50.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentScale = ContentScale.Crop
@@ -77,7 +77,7 @@ fun MiniPlayer(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 16.dp, end = 8.dp)
+                        .padding(start = 10.dp, end = 4.dp)
                 ) {
                     Text(
                         text = episode.title,
@@ -113,7 +113,7 @@ fun MiniPlayer(
                         imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = stringResource(if (playbackState.isPlaying) R.string.common_pause else R.string.common_play),
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }

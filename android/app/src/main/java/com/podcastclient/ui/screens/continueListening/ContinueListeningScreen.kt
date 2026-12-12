@@ -63,6 +63,7 @@ fun ContinueListeningScreen(
     }
 
     AppNavigationDrawer(
+        listState = listState,
         selectedDestination = MainDrawerDestination.ContinueListening,
         podcasts = drawerUiState.podcasts,
         onHomeClick = onHomeClick,
