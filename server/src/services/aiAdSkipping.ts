@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'child_process';
 import fs from 'fs/promises';
 import fsSync from 'fs';
@@ -33,6 +34,8 @@ const CLIP_SECONDS = 5;
 const TRANSCRIPTION_MODES = ['words', 'segments', 'verbose', 'diarized', 'json', 'clips'] as const;
 type TranscriptionMode = typeof TRANSCRIPTION_MODES[number];
 const CHUNK_SECONDS = 600;
+// Speaker diarization can queue behind another upload and exceed proxy timeouts.
+const DIARIZED_CHUNK_SECONDS = 120;
 const OVERLAP_SECONDS = 10;
 
 export const JINGLE_FILE = path.join(DATA_DIR, 'adblocker-jingle.mp3');
@@ -162,7 +165,8 @@ export async function prepareAiEpisode(
         await atomicWrite(modePath, JSON.stringify(mode));
     }
     const clipTiming = mode === 'clips';
-    const chunkSeconds = clipTiming ? CLIP_SECONDS : CHUNK_SECONDS;
+    const chunkSeconds = clipTiming ? CLIP_SECONDS :
+        mode === 'diarized' ? DIARIZED_CHUNK_SECONDS : CHUNK_SECONDS;
     const overlap = clipTiming ? 0 : OVERLAP_SECONDS;
     const transcriptionFingerprint = createHash('sha256').update(JSON.stringify([
         provider, mode, chunkSeconds, 'v5',
@@ -199,9 +203,7 @@ export async function prepareAiEpisode(
                 }
                 const form = transcriptionForm(settings, await fs.readFile(chunkFile), mode);
                 try {
-                    payload = await requestJson(endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions'), {
-                        method: 'POST', headers: authorization(settings.transcriptionApiKey), body: form,
-                    }, 400_000, `Transkription ${chunkLabel}`);
+                    payload = await uploadTranscriptChunk(settings, form);
                 } catch (err) {
                     throw new Error(`Transkriptions-API (${settings.transcriptionModel}) bei ${chunkLabel} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
                 }
@@ -599,6 +601,40 @@ class ProviderError extends Error {
     }
 }
 
+const RETRYABLE_NETWORK_ERRORS = new Set([
+    'FETCH_FAILED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'EAI_AGAIN', 'UND_ERR_SOCKET',
+    'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT',
+]);
+
+class NetworkError extends Error {
+    constructor(label: string, readonly code: string) {
+        super(`${label}: Netzwerkfehler (${code})`);
+    }
+}
+
+function networkCode(error: unknown): string | undefined {
+    const cause = error instanceof Error && 'cause' in error ? error.cause : undefined;
+    const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined;
+    return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,60}$/.test(code) ? code : undefined;
+}
+
+async function uploadTranscriptChunk(settings: AiAdSkippingSettings, body: FormData) {
+    const url = endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions');
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await requestJson(url, {
+                method: 'POST', headers: authorization(settings.transcriptionApiKey), body,
+            }, 400_000, 'Transkription');
+        } catch (error) {
+            const retryable = error instanceof ProviderError
+                ? [408, 502, 503, 504].includes(error.status)
+                : error instanceof NetworkError && RETRYABLE_NETWORK_ERRORS.has(error.code);
+            if (!retryable || attempt >= 3) throw error;
+            await delay(attempt * 1000);
+        }
+    }
+}
+
 async function detectTranscriptionMode(settings: AiAdSkippingSettings): Promise<TranscriptionMode> {
     // Synthetic speech (FFmpeg flite, voice slt). Silence can yield empty timestamp arrays.
     const audio = await fs.readFile(path.join(__dirname, '../../assets/transcription-test.mp3'));
@@ -641,12 +677,16 @@ async function requestJson(url: string, init: RequestInit, timeout: number, labe
     try {
         const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
         if (!response.ok) {
+            await response.body?.cancel().catch(() => {});
             // Do not surface provider response bodies: they can echo credentials or request contents.
             throw new ProviderError(label, response.status, response.statusText);
         }
         return JSON.parse(Buffer.from(await readResponseWithLimit(response, 8 * 1024 * 1024)).toString('utf8'));
     } catch (error) {
         if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) throw new Error(`${label}: Zeitlimit überschritten.`);
+        const code = networkCode(error);
+        if (code) throw new NetworkError(label, code);
+        if (error instanceof TypeError && error.message === 'fetch failed') throw new NetworkError(label, 'FETCH_FAILED');
         throw error;
     }
 }

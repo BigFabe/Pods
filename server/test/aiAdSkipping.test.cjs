@@ -308,3 +308,46 @@ test('detects segment-only, diarized and JSON timings on the same host without m
         assert.doesNotMatch(transcription.message, /private error/);
     }
 });
+
+test('diarization limits uploads and retries only the interrupted chunk with correct offsets', async t => {
+    const file = path.join(directory, 'diarized.mp3');
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-t', '260', '-b:a', '16k', file]);
+    const audio = await fs.readFile(file);
+    t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
+    let interrupted;
+    let retries = 0;
+    let attempts = 0;
+    t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+        if (!url.endsWith('/audio/transcriptions')) return Response.json({ choices: [{ message: { content: '{"removedAds":[]}' } }] });
+        if (body.get('response_format') !== 'diarized_json') return new Response(null, { status: 501 });
+        if (body.get('file').name === 'test.mp3') return Response.json({ segments });
+        assert.ok(body.get('file').size < 850000);
+        if (!attempts++) {
+            interrupted = body;
+            throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_SOCKET' } });
+        }
+        if (body === interrupted && retries++ === 0) throw new TypeError('fetch failed');
+        return Response.json({ segments: [{ start: 11, end: 12, text: 'Speaker' }] });
+    });
+    const { result } = await ai.prepareAiEpisode(settings, { title: 'Talk', audioUrl: 'https://audio.invalid/test' }, 1002, false);
+    assert.equal(attempts, 5);
+    assert.equal(retries, 2);
+    assert.deepEqual(result.transcriptSegments.map(s => s.start), [11, 121, 241]);
+});
+
+test('connection errors expose only the network code and permanent errors are not retried', async t => {
+    let calls = 0;
+    const audio = await fs.readFile(path.join(directory, 'fixture.wav'));
+    t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
+    t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+        if (body.get('file').name === 'test.mp3') return Response.json({ segments });
+        calls++;
+        throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND', message: 'private' } });
+    });
+    await assert.rejects(ai.prepareAiEpisode(settings, { title: 'Talk', audioUrl: 'https://audio.invalid/test' }, 1003, false), error => {
+        assert.match(error.message, /Chunk 1\/1.*ENOTFOUND/);
+        assert.doesNotMatch(error.message, /private/);
+        return true;
+    });
+    assert.equal(calls, 1);
+});
