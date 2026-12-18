@@ -351,3 +351,30 @@ test('connection errors expose only the network code and permanent errors are no
     });
     assert.equal(calls, 1);
 });
+
+test('transcription uploads omit large episode metadata from every five-second clip', async t => {
+    const metadata = path.join(directory, 'episode.ffmetadata');
+    const source = path.join(directory, 'tagged.mp3');
+    await fs.writeFile(metadata, ';FFMETADATA1\ncomment=' + 'episode-metadata'.repeat(50000) +
+        '\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=10000\ntitle=episode-chapter\n');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=10:sample_rate=16000',
+        '-i', metadata, '-map_metadata', '1', '-map_chapters', '1', source]);
+    const audio = await fs.readFile(source);
+    assert.ok(audio.length > 800000);
+    t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
+    let uploads = 0;
+    t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+        if (!url.endsWith('/audio/transcriptions')) return Response.json({ choices: [{ message: { content: '{"removedAds":[]}' } }] });
+        const file = body.get('file');
+        if (file.name !== 'test.mp3') {
+            uploads++;
+            const clip = Buffer.from(await file.arrayBuffer());
+            assert.ok(clip.length > 25000 && clip.length < 35000, `Unexpected clip size: ${clip.length}`);
+            assert.equal(clip.includes('episode-metadata'), false);
+            assert.equal(clip.includes('episode-chapter'), false);
+        }
+        return Response.json({ text: 'Hello' });
+    });
+    await ai.prepareAiEpisode(settings, { title: 'Tagged', audioUrl: 'https://audio.invalid/tagged.mp3' }, 1004, false);
+    assert.equal(uploads, 2);
+});

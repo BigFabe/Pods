@@ -196,7 +196,9 @@ export async function prepareAiEpisode(
                     await runMediaCommand('ffmpeg', [
                         '-y', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
                         '-ss', String(chunkStart), '-i', source, '-t', String(chunkEnd - chunkStart),
-                        '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '48k', chunkFile,
+                        // Otherwise FFmpeg copies episode tags (sometimes megabytes of XMP) into every clip.
+                        '-map', '0:a:0', '-vn', '-map_metadata', '-1', '-map_chapters', '-1',
+                        '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '48k', chunkFile,
                     ]);
                 } catch (err) {
                     throw new Error(`Audio-Vorbereitung für ${chunkLabel} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
