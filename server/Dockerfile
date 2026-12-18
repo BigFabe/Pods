@@ -41,6 +41,7 @@ COPY --from=server_builder /app/package.json ./package.json
 COPY --from=server_builder /app/package-lock.json ./package-lock.json
 COPY --from=server_builder /app/node_modules ./node_modules
 COPY --from=server_builder /app/dist ./dist
+COPY server/assets ./assets
 COPY --from=client_builder /app/dist ./public
 
 # Create data directory for SQLite database

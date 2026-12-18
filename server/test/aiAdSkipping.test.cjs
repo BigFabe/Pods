@@ -168,6 +168,7 @@ test('real ffmpeg: failed detection retries the exact cached source and transcri
     t.mock.method(remote, 'safeRemoteFetch', async () => { downloads++; return new Response(audio); });
     t.mock.method(globalThis, 'fetch', async (url, init) => {
         if (String(url).includes('/audio/transcriptions')) {
+            if (init.body.get('file').name === 'test.mp3') return Response.json({ segments });
             transcriptions++;
             assert.equal(init.body.get('response_format'), 'verbose_json');
             assert.deepEqual(init.body.getAll('timestamp_granularities[]'), ['segment', 'word']);
@@ -220,6 +221,7 @@ test('chunks transcribe in parallel with bounded uploads and correctly ordered s
     t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
     t.mock.method(globalThis, 'fetch', async (url, init) => {
         if (String(url).includes('/audio/transcriptions')) {
+            if (init.body.get('file').name === 'test.mp3') return Response.json({ segments });
             chunks++;
             assert.ok(init.body.get('file').size < 5 * 1024 * 1024);
             active++; peak = Math.max(peak, active);
@@ -246,4 +248,63 @@ test('unsafe cuts keep the analysis available but never produce a published arti
     await assert.rejects(ai.prepareAiEpisode(settings, { title: 'Safety', audioUrl: 'https://safety.invalid/a' }, 4, true,
         (_stage, result) => { if (result) analysis = result; }), /Sicherheitsstopp/);
     assert.equal(analysis.removedAdSegments.length, 1);
+});
+
+test('Text-only provider uses JSON and actual clip boundaries, including a short final tail', async t => {
+    const endpoint = 'https://stt.invalid/v1/audio/transcriptions';
+    const config = { ...settings, transcriptionBaseUrl: endpoint, transcriptionModel: 'openai/whisper-large-v3-turbo' };
+    const audio = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=10.2:sample_rate=16000', '-f', 'wav', 'pipe:1']);
+    t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
+    let uploads = 0;
+    let probe = { text: 'Hello' };
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        if (url !== endpoint) return Response.json({ choices: [{ message: { content: '{"removedAds":[]}' }, finish_reason: 'stop' }] });
+        assert.equal(init.body.get('model'), config.transcriptionModel);
+        if (init.body.get('response_format') !== 'json') {
+            assert.equal(init.body.get('file').name, 'test.mp3');
+            return new Response(null, { status: init.body.get('response_format') === 'verbose_json' ? 501 : 422 });
+        }
+        assert.equal(init.body.has('timestamp_granularities[]'), false);
+        if (init.body.get('file').name === 'test.mp3') return Response.json(probe);
+        uploads++;
+        return Response.json({ text: ' Test ' });
+    });
+    assert.equal((await ai.testAiAdSkippingConnection(config)).transcription.ok, true);
+    probe = { unexpected: true };
+    assert.equal((await ai.testAiAdSkippingConnection(config)).transcription.ok, false);
+    probe = { text: 'Hello' };
+    const { result } = await ai.prepareAiEpisode(config, { title: 'Test', audioUrl: 'https://audio.invalid/test.wav' }, 1001, false);
+    assert.equal(uploads, 2);
+    assert.deepEqual(result.transcriptSegments, [
+        { id: 0, start: 0, end: 5, text: 'Test' },
+        { id: 1, start: 5, end: 10.2, text: 'Test' },
+    ]);
+});
+
+test('detects segment-only, diarized and JSON timings on the same host without masking failures', async t => {
+    const config = { ...settings, transcriptionBaseUrl: 'https://stt.invalid/v1' };
+    let calls = [];
+    let accept;
+    t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+        if (!url.endsWith('/audio/transcriptions')) return Response.json({ choices: [{ message: { content: '{"removedAds":[]}' } }] });
+        const format = [body.get('response_format'), ...body.getAll('timestamp_granularities[]')].join('/');
+        calls.push(format);
+        if (typeof accept === 'number') return new Response('private error', { status: accept });
+        if (format === accept) return Response.json({ segments: [{ start: 0, end: 1, text: 'Hello', speaker: 'A' }] });
+        return new Response(null, { status: 400 });
+    });
+    for (accept of ['verbose_json/segment/word', 'verbose_json/segment', 'verbose_json', 'diarized_json', 'json']) {
+        calls = [];
+        const { transcription } = await ai.testAiAdSkippingConnection(config);
+        assert.equal(transcription.ok, true);
+        assert.match(transcription.message, /Zeitstempel-Format/);
+        assert.equal(calls.at(-1), accept);
+    }
+    for (accept of [401, 403, 429, 500, 503]) {
+        calls = [];
+        const { transcription } = await ai.testAiAdSkippingConnection(config);
+        assert.equal(transcription.ok, false);
+        assert.equal(calls.length, 1);
+        assert.doesNotMatch(transcription.message, /private error/);
+    }
 });

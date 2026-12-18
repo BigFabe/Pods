@@ -29,6 +29,9 @@ const DATA_DIR = process.env.AI_AUDIO_DATA_DIR || path.join(__dirname, '../../da
 const PROCESSED_AUDIO_DIR = path.join(DATA_DIR, 'processed-audio');
 const WORK_DIR = path.join(DATA_DIR, 'ai-work');
 const MAX_AUDIO_BYTES = 250 * 1024 * 1024;
+const CLIP_SECONDS = 5;
+const TRANSCRIPTION_MODES = ['words', 'segments', 'verbose', 'diarized', 'json', 'clips'] as const;
+type TranscriptionMode = typeof TRANSCRIPTION_MODES[number];
 const CHUNK_SECONDS = 600;
 const OVERLAP_SECONDS = 10;
 
@@ -149,8 +152,20 @@ export async function prepareAiEpisode(
     }
     const duration = await probeDuration(source);
     if (duration > 12 * 3600) throw new Error('Episode ist länger als die unterstützten 12 Stunden.');
+    const provider = createHash('sha256').update(JSON.stringify([
+        settings.transcriptionBaseUrl, settings.transcriptionModel,
+    ])).digest('hex').slice(0, 16);
+    const modePath = path.join(work, `transcription-mode-${provider}.json`);
+    let mode: TranscriptionMode = await readJson(modePath);
+    if (!TRANSCRIPTION_MODES.includes(mode)) {
+        mode = await withTranscriptionWorker(() => detectTranscriptionMode(settings));
+        await atomicWrite(modePath, JSON.stringify(mode));
+    }
+    const clipTiming = mode === 'clips';
+    const chunkSeconds = clipTiming ? CLIP_SECONDS : CHUNK_SECONDS;
+    const overlap = clipTiming ? 0 : OVERLAP_SECONDS;
     const transcriptionFingerprint = createHash('sha256').update(JSON.stringify([
-        'word-groups-v4', settings.transcriptionBaseUrl, settings.transcriptionModel,
+        provider, mode, chunkSeconds, 'v5',
     ])).digest('hex').slice(0, 16);
     const fingerprint = createHash('sha256').update(JSON.stringify([
         'segment-ids-v4', transcriptionFingerprint, settings.llmBaseUrl, settings.llmModel,
@@ -159,12 +174,15 @@ export async function prepareAiEpisode(
     let result = await readJson(analysisPath) as AiAdSkippingDebugResult | null;
     if (!result) {
         const segments: TranscriptSegment[] = [];
-        const count = Math.ceil(duration / CHUNK_SECONDS);
+        // Include sub-second tails (e.g. MP3 padding) in the preceding clip.
+        const count = clipTiming ? Math.max(1, Math.floor((duration - 1) / chunkSeconds) + 1) : Math.ceil(duration / chunkSeconds);
         let transcribed = 0;
+        let failed = false;
         stage(`transcribe:0/${count}`);
         await settleAiTasks(Array.from({ length: count }, (_, i) => withTranscriptionWorker(async () => {
-            const chunkStart = Math.max(0, i * CHUNK_SECONDS - OVERLAP_SECONDS);
-            const chunkEnd = Math.min(duration, (i + 1) * CHUNK_SECONDS + OVERLAP_SECONDS);
+            if (failed) return;
+            const chunkStart = Math.max(0, i * chunkSeconds - overlap);
+            const chunkEnd = i === count - 1 ? duration : Math.min(duration, (i + 1) * chunkSeconds + overlap);
             const chunkLabel = `Chunk ${i + 1}/${count} (${formatTime(chunkStart)}–${formatTime(chunkEnd)})`;
             const cachePath = path.join(work, `transcript-${transcriptionFingerprint}-${i}.json`);
             let payload = await readJson(cachePath);
@@ -179,7 +197,7 @@ export async function prepareAiEpisode(
                 } catch (err) {
                     throw new Error(`Audio-Vorbereitung für ${chunkLabel} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
                 }
-                const form = transcriptionForm(settings.transcriptionModel, await fs.readFile(chunkFile));
+                const form = transcriptionForm(settings, await fs.readFile(chunkFile), mode);
                 try {
                     payload = await requestJson(endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions'), {
                         method: 'POST', headers: authorization(settings.transcriptionApiKey), body: form,
@@ -188,23 +206,27 @@ export async function prepareAiEpisode(
                     throw new Error(`Transkriptions-API (${settings.transcriptionModel}) bei ${chunkLabel} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
                 }
                 try {
-                    normalizeTranscript(payload, chunkEnd - chunkStart);
+                    normalizeChunk(payload, chunkEnd - chunkStart, clipTiming);
                 } catch (err) {
                     throw new Error(`Transkription ungültig bei ${chunkLabel} (${settings.transcriptionModel}): ${err instanceof Error ? err.message : String(err)}`);
                 }
                 await atomicWrite(cachePath, JSON.stringify(payload));
                 await fs.rm(chunkFile, { force: true });
             }
-            for (const segment of normalizeTranscript(payload, chunkEnd - chunkStart)) {
+            for (const segment of normalizeChunk(payload, chunkEnd - chunkStart, clipTiming)) {
                 const start = segment.start + chunkStart;
                 const end = Math.min(duration, segment.end + chunkStart);
                 const midpoint = (start + end) / 2;
-                if (midpoint >= i * CHUNK_SECONDS && midpoint < (i + 1) * CHUNK_SECONDS) {
+                if (midpoint >= i * chunkSeconds && midpoint < (i + 1) * chunkSeconds) {
                     segments.push({ ...segment, start, end, id: segments.length });
                 }
             }
             stage(`transcribe:${++transcribed}/${count}`);
+        }).catch(error => {
+            failed = true;
+            throw error;
         })));
+        if (!segments.length) throw new Error('Transkription enthält keine Sprache.');
         segments.sort((a, b) => a.start - b.start || a.end - b.end).forEach((segment, id) => { segment.id = id; });
         const windows = detectionWindows(segments);
         let detectedWindows = 0;
@@ -267,6 +289,15 @@ export async function prepareAiEpisode(
             chaptersJson: remapChapters(episode.chaptersJson, result.removedAdSegments, duration, jingleDuration),
         },
     };
+}
+
+function normalizeChunk(payload: unknown, duration: number, clipTiming: boolean): TranscriptSegment[] {
+    if (!clipTiming) return normalizeTranscript(payload, duration);
+    if (!payload || typeof payload !== 'object' || !('text' in payload) || typeof payload.text !== 'string') {
+        throw new Error('Transkriptionsantwort enthält kein Textfeld.');
+    }
+    const text = payload.text.trim();
+    return text ? [{ id: 0, start: 0, end: duration, text }] : [];
 }
 
 export function normalizeTranscript(payload: unknown, duration: number): TranscriptSegment[] {
@@ -552,14 +583,48 @@ async function runMediaCommand(command: string, args: string[]): Promise<string>
 }
 
 function authorization(key: string): Record<string, string> { return key ? { Authorization: `Bearer ${key}` } : {}; }
-function transcriptionForm(model: string, audio: Buffer): FormData {
+function transcriptionForm(settings: AiAdSkippingSettings, audio: Buffer, mode: TranscriptionMode, name = 'chunk.mp3'): FormData {
     const form = new FormData();
-    form.append('file', new Blob([new Uint8Array(audio)], { type: 'audio/mpeg' }), 'chunk.mp3');
-    form.append('model', model);
-    form.append('response_format', 'verbose_json');
-    form.append('timestamp_granularities[]', 'segment');
-    form.append('timestamp_granularities[]', 'word');
+    form.append('file', new Blob([new Uint8Array(audio)], { type: 'audio/mpeg' }), name);
+    form.append('model', settings.transcriptionModel);
+    form.append('response_format', mode === 'clips' || mode === 'json' ? 'json' : mode === 'diarized' ? 'diarized_json' : 'verbose_json');
+    if (mode === 'words' || mode === 'segments') form.append('timestamp_granularities[]', 'segment');
+    if (mode === 'words') form.append('timestamp_granularities[]', 'word');
     return form;
+}
+
+class ProviderError extends Error {
+    constructor(label: string, readonly status: number, statusText: string) {
+        super(`${label}: HTTP ${status} ${statusText}`);
+    }
+}
+
+async function detectTranscriptionMode(settings: AiAdSkippingSettings): Promise<TranscriptionMode> {
+    // Synthetic speech (FFmpeg flite, voice slt). Silence can yield empty timestamp arrays.
+    const audio = await fs.readFile(path.join(__dirname, '../../assets/transcription-test.mp3'));
+    const url = endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions');
+    for (const mode of TRANSCRIPTION_MODES) {
+        if (mode === 'clips') break; // Same JSON request, but with short audio clips.
+        const body = transcriptionForm(settings, audio, mode, 'test.mp3');
+        let payload;
+        try {
+            payload = await requestJson(url, {
+                method: 'POST', headers: authorization(settings.transcriptionApiKey), body,
+            }, 45_000, 'Transkription');
+        } catch (error) {
+            // Retry rejected format options only. Auth, rate limits and outages must surface.
+            if (mode !== 'json' && error instanceof ProviderError && [400, 422, 501].includes(error.status)) continue;
+            throw error;
+        }
+        if (typeof payload?.text === 'string' && payload.text.trim() &&
+            !payload.words?.length && !payload.segments?.length) {
+            if (mode === 'json') return 'clips';
+            continue;
+        }
+        normalizeTranscript(payload, 2.556);
+        return mode;
+    }
+    throw new Error('Kein unterstütztes Transkriptionsformat gefunden.');
 }
 
 export function endpointUrl(base: string, suffix: string): string {
@@ -577,7 +642,7 @@ async function requestJson(url: string, init: RequestInit, timeout: number, labe
         const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
         if (!response.ok) {
             // Do not surface provider response bodies: they can echo credentials or request contents.
-            throw new Error(`${label}: HTTP ${response.status} ${response.statusText}`);
+            throw new ProviderError(label, response.status, response.statusText);
         }
         return JSON.parse(Buffer.from(await readResponseWithLimit(response, 8 * 1024 * 1024)).toString('utf8'));
     } catch (error) {
@@ -590,18 +655,10 @@ export async function testAiAdSkippingConnection(settings: AiAdSkippingSettings)
     const [transcription, llm] = await Promise.all([(async () => {
         try {
             validateAiSettings(settings);
-            // A short PCM sample tests the same response format as the real pipeline.
-            const wav = Buffer.alloc(44 + 32000);
-            wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
-            wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
-            wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
-            wav.write('data', 36); wav.writeUInt32LE(32000, 40);
-            const form = transcriptionForm(settings.transcriptionModel, wav);
-            form.set('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'test.wav');
-            const payload = await requestJson(endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions'), {
-                method: 'POST', headers: authorization(settings.transcriptionApiKey), body: form,
-            }, 45_000, 'Transkription');
-            normalizeTranscript(payload, 1);
+            const mode = await detectTranscriptionMode(settings);
+            if (mode === 'clips') {
+                return { ok: true, message: `Verbunden. Ohne Zeitstempel schneidet Pods in ${CLIP_SECONDS}-Sekunden-Abschnitten.` };
+            }
             return { ok: true, message: 'Verbindung und Zeitstempel-Format unterstützt.' };
         } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
     })(), (async () => {
