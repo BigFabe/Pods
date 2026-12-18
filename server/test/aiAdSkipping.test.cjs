@@ -216,7 +216,7 @@ test('chunks transcribe in parallel with bounded uploads and correctly ordered s
     const audio = await fs.readFile(audioPath);
     let chunks = 0, active = 0, peak = 0, release;
     const overlap = new Promise(resolve => { release = resolve; });
-    const timeout = setTimeout(release, 3000);
+    let timeout;
     t.after(() => clearTimeout(timeout));
     t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
     t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -225,6 +225,8 @@ test('chunks transcribe in parallel with bounded uploads and correctly ordered s
             chunks++;
             assert.ok(init.body.get('file').size < 5 * 1024 * 1024);
             active++; peak = Math.max(peak, active);
+            // Time the wait between uploads, excluding initial FFmpeg encoding on slow machines.
+            if (chunks === 1) timeout = setTimeout(release, 10000);
             if (chunks === 2) { clearTimeout(timeout); release(); }
             await overlap;
             active--;
@@ -377,4 +379,37 @@ test('transcription uploads omit large episode metadata from every five-second c
     });
     await ai.prepareAiEpisode(settings, { title: 'Tagged', audioUrl: 'https://audio.invalid/tagged.mp3' }, 1004, false);
     assert.equal(uploads, 2);
+});
+
+test('only explicit token-limit errors split clips, with bounded retries and complete cached text', async t => {
+    const audio = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=5:sample_rate=16000', '-f', 'wav', 'pipe:1']);
+    t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
+    const episode = { title: 'Limit', audioUrl: 'https://audio.invalid/test.wav' };
+    const calls = [];
+    let failure = 'Transcription stopped at a token limit and is incomplete. private';
+    const responses = [null, 'First', null, '', 'Last'];
+    t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+        if (!url.endsWith('/audio/transcriptions')) return Response.json({ choices: [{ message: { content: '{"removedAds":[]}' } }] });
+        const file = body.get('file');
+        if (file.name === 'test.mp3') return Response.json({ text: 'Hello' });
+        // 48 kbit/s MP3 plus frame padding, rounded to the closest quarter second.
+        calls.push(Math.round((file.size - 700) / 6000 * 4) / 4);
+        const text = responses.shift();
+        return text == null ? Response.json({ error: { message: failure } }, { status: 422 }) : Response.json({ text });
+    });
+    const { result } = await ai.prepareAiEpisode(settings, episode, 1005, false);
+    assert.deepEqual(result.transcriptSegments, [{ id: 0, start: 0, end: 5, text: 'First Last' }]);
+    await ai.prepareAiEpisode({ ...settings, llmModel: 'other' }, episode, 1005, false);
+    assert.deepEqual(calls, [5, 2.5, 2.5, 1.25, 1.25]);
+    calls.length = 0;
+    await assert.rejects(ai.prepareAiEpisode(settings, episode, 1006, false), /HTTP 422: Tokenlimit/);
+    assert.deepEqual(calls, [5, 2.5, 1.25]);
+    failure = 'Invalid model private';
+    calls.length = 0;
+    await assert.rejects(ai.prepareAiEpisode(settings, episode, 1006, false), error => {
+        assert.match(error.message, /HTTP 422/);
+        assert.doesNotMatch(error.message, /private/);
+        return true;
+    });
+    assert.deepEqual(calls, [5]);
 });

@@ -193,21 +193,9 @@ export async function prepareAiEpisode(
             if (!payload) {
                 const chunkFile = path.join(work, `chunk-${i}.mp3`);
                 try {
-                    await runMediaCommand('ffmpeg', [
-                        '-y', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
-                        '-ss', String(chunkStart), '-i', source, '-t', String(chunkEnd - chunkStart),
-                        // Otherwise FFmpeg copies episode tags (sometimes megabytes of XMP) into every clip.
-                        '-map', '0:a:0', '-vn', '-map_metadata', '-1', '-map_chapters', '-1',
-                        '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '48k', chunkFile,
-                    ]);
+                    payload = await transcribeRange(settings, mode, source, chunkFile, chunkStart, chunkEnd);
                 } catch (err) {
-                    throw new Error(`Audio-Vorbereitung für ${chunkLabel} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
-                }
-                const form = transcriptionForm(settings, await fs.readFile(chunkFile), mode);
-                try {
-                    payload = await uploadTranscriptChunk(settings, form);
-                } catch (err) {
-                    throw new Error(`Transkriptions-API (${settings.transcriptionModel}) bei ${chunkLabel} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+                    throw new Error(`Transkription (${settings.transcriptionModel}) bei ${chunkLabel} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
                 }
                 try {
                     normalizeChunk(payload, chunkEnd - chunkStart, clipTiming);
@@ -620,6 +608,38 @@ function networkCode(error: unknown): string | undefined {
     return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,60}$/.test(code) ? code : undefined;
 }
 
+class TranscriptionLimitError extends Error {
+    constructor() {
+        super('HTTP 422: Tokenlimit bei der Transkription erreicht. Audiokontext des Modells prüfen.');
+    }
+}
+
+async function transcribeRange(settings: AiAdSkippingSettings, mode: TranscriptionMode,
+    source: string, chunkFile: string, start: number, end: number): Promise<unknown> {
+    await runMediaCommand('ffmpeg', [
+        '-y', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
+        '-ss', String(start), '-i', source, '-t', String(end - start),
+        // Otherwise FFmpeg copies episode tags (sometimes megabytes of XMP) into every clip.
+        '-map', '0:a:0', '-vn', '-map_metadata', '-1', '-map_chapters', '-1',
+        '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '48k', chunkFile,
+    ]);
+    const form = transcriptionForm(settings, await fs.readFile(chunkFile), mode);
+    try {
+        return await uploadTranscriptChunk(settings, form);
+    } catch (error) {
+        // Only text-only clips can be concatenated without remapping provider timestamps.
+        if (!(error instanceof TranscriptionLimitError) || mode !== 'clips' || end - start < 2) throw error;
+        const middle = (start + end) / 2;
+        const texts: string[] = [];
+        // Stay in the same worker and reuse its temporary file sequentially.
+        for (const [from, to] of [[start, middle], [middle, end]]) {
+            const part = await transcribeRange(settings, mode, source, chunkFile, from, to);
+            for (const segment of normalizeChunk(part, to - from, true)) texts.push(segment.text);
+        }
+        return { text: texts.join(' ') };
+    }
+}
+
 async function uploadTranscriptChunk(settings: AiAdSkippingSettings, body: FormData) {
     const url = endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions');
     for (let attempt = 1; ; attempt++) {
@@ -679,8 +699,17 @@ async function requestJson(url: string, init: RequestInit, timeout: number, labe
     try {
         const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
         if (!response.ok) {
-            await response.body?.cancel().catch(() => {});
-            // Do not surface provider response bodies: they can echo credentials or request contents.
+            // Recognize only the specific STT error. Never surface provider bodies or echoed credentials.
+            if (response.status === 422 && init.body instanceof FormData) {
+                const message = await readResponseWithLimit(response, 16_384)
+                    .then(bytes => JSON.parse(Buffer.from(bytes).toString('utf8'))?.error?.message)
+                    .catch(() => undefined);
+                if (typeof message === 'string' && message.startsWith('Transcription stopped at a token limit')) {
+                    throw new TranscriptionLimitError();
+                }
+            } else {
+                await response.body?.cancel().catch(() => {});
+            }
             throw new ProviderError(label, response.status, response.statusText);
         }
         return JSON.parse(Buffer.from(await readResponseWithLimit(response, 8 * 1024 * 1024)).toString('utf8'));
