@@ -29,6 +29,8 @@ export type AudioArtifact = { audioUrl: string; duration: number; fileSizeBytes:
 const DATA_DIR = process.env.AI_AUDIO_DATA_DIR || path.join(__dirname, '../../data');
 const PROCESSED_AUDIO_DIR = path.join(DATA_DIR, 'processed-audio');
 const WORK_DIR = path.join(DATA_DIR, 'ai-work');
+// Podcast enclosures can cross multiple analytics services before reaching the CDN.
+const MAX_AUDIO_REDIRECTS = 10;
 const MAX_AUDIO_BYTES = 250 * 1024 * 1024;
 const CLIP_SECONDS = 5;
 const TRANSCRIPTION_MODES = ['words', 'segments', 'verbose', 'diarized', 'json', 'clips'] as const;
@@ -139,8 +141,8 @@ export async function prepareAiEpisode(
             await fs.rename(`${source}.part`, source);
         } else {
             const response = await safeRemoteFetch(episode.audioUrl, {
-                headers: { 'User-Agent': 'Pods AI ad cutting/2.0' }, signal: AbortSignal.timeout(300_000),
-            });
+                headers: { 'User-Agent': 'Pods/2.0 (Podcast Client)' }, signal: AbortSignal.timeout(300_000),
+            }, MAX_AUDIO_REDIRECTS);
             if (!response.ok) {
                 await response.body?.cancel();
                 throw new Error(`Audio-Download fehlgeschlagen (HTTP ${response.status})`);

@@ -413,3 +413,32 @@ test('only explicit token-limit errors split clips, with bounded retries and com
     });
     assert.deepEqual(calls, [5]);
 });
+
+test('episode downloads follow six tracking redirects but still bound loops and reject private targets', async t => {
+    const episode = { title: 'Redirects', audioUrl: 'https://tracker.invalid/0' };
+    let calls = 0;
+    let destination = 'audio';
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        calls++;
+        assert.equal(init.redirect, 'manual');
+        assert.equal(init.headers.get('user-agent'), 'Pods/2.0 (Podcast Client)');
+        const hop = Number(url.pathname.slice(1));
+        if (hop === 6 && destination === 'audio') return new Response('audio');
+        const location = hop === 6 && destination === 'private' ? 'http://127.0.0.1/' : 'https://hop' + hop + '.invalid/' + (hop + 1);
+        return new Response(null, { status: 302, headers: { location } });
+    });
+    t.mock.method(remote, 'streamResponseWithLimit', async response => {
+        assert.equal(await response.text(), 'audio');
+        throw new Error('reached audio stream');
+    });
+    await assert.rejects(ai.prepareAiEpisode(settings, episode, 1007, false), /reached audio stream/);
+    assert.equal(calls, 7);
+    calls = 0;
+    destination = 'private';
+    await assert.rejects(ai.prepareAiEpisode(settings, episode, 1008, false), /private/);
+    assert.equal(calls, 7);
+    calls = 0;
+    destination = 'endless';
+    await assert.rejects(ai.prepareAiEpisode(settings, episode, 1009, false), /redirect limit/);
+    assert.equal(calls, 11);
+});
