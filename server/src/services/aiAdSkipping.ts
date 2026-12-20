@@ -642,32 +642,13 @@ async function transcribeRange(settings: AiAdSkippingSettings, mode: Transcripti
     }
 }
 
-class TranscriptionStartupError extends Error {
-    constructor() {
-        super('HTTP 501: llama-server konnte das Transkriptionsmodell nicht starten.');
-    }
-}
-
-async function requestTranscription(settings: AiAdSkippingSettings, body: FormData, timeout: number) {
-    const url = endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions');
-    const send = () => requestJson(url, {
-        method: 'POST', headers: authorization(settings.transcriptionApiKey), body,
-    }, timeout, 'Transkription');
-    try {
-        return await send();
-    } catch (error) {
-        // Unsloth can load the same model on CPU when automatic placement fails.
-        // Scope this override to the current upload, including any network retries.
-        if (!(error instanceof TranscriptionStartupError) || body.has('device')) throw error;
-        body.set('device', 'cpu');
-        return send();
-    }
-}
-
 async function uploadTranscriptChunk(settings: AiAdSkippingSettings, body: FormData) {
+    const url = endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions');
     for (let attempt = 1; ; attempt++) {
         try {
-            return await requestTranscription(settings, body, 400_000);
+            return await requestJson(url, {
+                method: 'POST', headers: authorization(settings.transcriptionApiKey), body,
+            }, 400_000, 'Transkription');
         } catch (error) {
             const retryable = error instanceof ProviderError
                 ? [408, 502, 503, 504].includes(error.status)
@@ -681,12 +662,15 @@ async function uploadTranscriptChunk(settings: AiAdSkippingSettings, body: FormD
 async function detectTranscriptionMode(settings: AiAdSkippingSettings): Promise<TranscriptionMode> {
     // Synthetic speech (FFmpeg flite, voice slt). Silence can yield empty timestamp arrays.
     const audio = await fs.readFile(path.join(__dirname, '../../assets/transcription-test.mp3'));
+    const url = endpointUrl(settings.transcriptionBaseUrl, '/audio/transcriptions');
     for (const mode of TRANSCRIPTION_MODES) {
         if (mode === 'clips') break; // Same JSON request, but with short audio clips.
         const body = transcriptionForm(settings, audio, mode, 'test.mp3');
         let payload;
         try {
-            payload = await requestTranscription(settings, body, 45_000);
+            payload = await requestJson(url, {
+                method: 'POST', headers: authorization(settings.transcriptionApiKey), body,
+            }, 45_000, 'Transkription');
         } catch (error) {
             // Retry rejected format options only. Auth, rate limits and outages must surface.
             if (mode !== 'json' && error instanceof ProviderError && [400, 422, 501].includes(error.status)) continue;
@@ -718,14 +702,11 @@ async function requestJson(url: string, init: RequestInit, timeout: number, labe
         const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
         if (!response.ok) {
             // Recognize only the specific STT error. Never surface provider bodies or echoed credentials.
-            if ((response.status === 422 || response.status === 501) && init.body instanceof FormData) {
+            if (response.status === 422 && init.body instanceof FormData) {
                 const message = await readResponseWithLimit(response, 16_384)
                     .then(bytes => JSON.parse(Buffer.from(bytes).toString('utf8'))?.error?.message)
                     .catch(() => undefined);
-                if (response.status === 501 && typeof message === 'string' && message.startsWith('llama-server did not become ready for ')) {
-                    throw new TranscriptionStartupError();
-                }
-                if (response.status === 422 && typeof message === 'string' && message.startsWith('Transcription stopped at a token limit')) {
+                if (typeof message === 'string' && message.startsWith('Transcription stopped at a token limit')) {
                     throw new TranscriptionLimitError();
                 }
             } else {
