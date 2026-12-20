@@ -442,3 +442,33 @@ test('episode downloads follow six tracking redirects but still bound loops and 
     await assert.rejects(ai.prepareAiEpisode(settings, episode, 1009, false), /redirect limit/);
     assert.equal(calls, 11);
 });
+
+test('only llama-server startup failures retry the same probe and clip once on CPU', async t => {
+    const audio = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=5:sample_rate=16000', '-f', 'wav', 'pipe:1']);
+    t.mock.method(remote, 'safeRemoteFetch', async () => new Response(audio));
+    const calls = [];
+    let cpuFails = false;
+    t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+        if (!url.endsWith('/audio/transcriptions')) return Response.json({ choices: [{ message: { content: '{"removedAds":[]}' } }] });
+        const device = body.get('device');
+        if (body.get('response_format') !== 'json') {
+            assert.equal(device, null);
+            return Response.json({ error: { message: 'Unsupported format' } }, { status: 501 });
+        }
+        calls.push([body.get('file').name, device]);
+        if (cpuFails || device !== 'cpu') {
+            return Response.json({ error: { message: "llama-server did not become ready for 'private'." } }, { status: 501 });
+        }
+        return Response.json({ text: 'Hello' });
+    });
+    const { result } = await ai.prepareAiEpisode(settings, { title: 'Test', audioUrl: 'https://audio.invalid/test' }, 1010, false);
+    assert.equal(result.transcript, 'Hello');
+    assert.deepEqual(calls, [['test.mp3', null], ['test.mp3', 'cpu'], ['chunk.mp3', null], ['chunk.mp3', 'cpu']]);
+    cpuFails = true;
+    calls.length = 0;
+    const { transcription } = await ai.testAiAdSkippingConnection(settings);
+    assert.equal(transcription.ok, false);
+    assert.match(transcription.message, /501.*llama-server/);
+    assert.doesNotMatch(transcription.message, /private/);
+    assert.deepEqual(calls, [['test.mp3', null], ['test.mp3', 'cpu']]);
+});
