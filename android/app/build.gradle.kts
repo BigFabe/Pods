@@ -20,8 +20,8 @@ android {
         applicationId = "com.podcastclient"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "0.1.8"
+        versionCode = 22
+        versionName = "0.1.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

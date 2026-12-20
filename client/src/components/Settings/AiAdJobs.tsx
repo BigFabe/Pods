@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { aiAdSkippingSettingsApi, type AiAdJob } from '../../services/api';
 import { useI18n } from '../../contexts/I18nContext';
@@ -14,7 +15,16 @@ export default function AiAdJobs() {
     const [loading, setLoading] = useState(true);
     const [retrying, setRetrying] = useState<number | null>(null);
     const [viewJob, setViewJob] = useState<number | null>(null);
-    const [isOpen, setIsOpen] = useState(false);
+    const { hash } = useLocation();
+    const section = useRef<HTMLDivElement>(null);
+    const [isOpen, setIsOpen] = useState(hash === '#ai-jobs');
+
+    useEffect(() => {
+        if (hash === '#ai-jobs' && !loading) {
+            setIsOpen(true);
+            section.current?.scrollIntoView({ block: 'start' });
+        }
+    }, [hash, loading]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -47,7 +57,7 @@ export default function AiAdJobs() {
     };
 
     return (
-        <div className="ai-jobs-collapsible">
+        <div ref={section} id="ai-jobs" className="ai-jobs-collapsible">
             <button
                 type="button"
                 className="ai-jobs-toggle-btn"

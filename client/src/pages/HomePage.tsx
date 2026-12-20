@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Pause, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import FailedEpisodeNotice from '../components/Library/FailedEpisodeNotice';
 import RecentEpisodesShowcase from '../components/Library/RecentEpisodesShowcase';
 import ProgressiveImage from '../components/Common/ProgressiveImage';
 import { useI18n } from '../contexts/I18nContext';
@@ -62,6 +63,7 @@ function ContinueListening() {
 export default function HomePage() {
     return (
         <div className="home-layout">
+            <FailedEpisodeNotice />
             <ContinueListening />
             <RecentEpisodesShowcase />
         </div>

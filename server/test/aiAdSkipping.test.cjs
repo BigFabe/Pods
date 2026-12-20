@@ -442,3 +442,18 @@ test('episode downloads follow six tracking redirects but still bound loops and 
     await assert.rejects(ai.prepareAiEpisode(settings, episode, 1009, false), /redirect limit/);
     assert.equal(calls, 11);
 });
+
+test('model startup failure gives a GPU memory check without exposing upstream details or switching devices', async t => {
+    let calls = 0;
+    t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+        if (!url.endsWith('/audio/transcriptions')) return Response.json({ choices: [{ message: { content: '{"removedAds":[]}' } }] });
+        calls++;
+        assert.equal(body.has('device'), false);
+        return Response.json({ error: { message: "llama-server did not become ready for 'private'." } }, { status: 501 });
+    });
+    const { transcription } = await ai.testAiAdSkippingConnection(settings);
+    assert.equal(transcription.ok, false);
+    assert.equal(calls, 1);
+    assert.match(transcription.message, /llama-server.*HTTP 501.*GPU-Speicher/);
+    assert.doesNotMatch(transcription.message, /private/);
+});

@@ -702,11 +702,14 @@ async function requestJson(url: string, init: RequestInit, timeout: number, labe
         const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
         if (!response.ok) {
             // Recognize only the specific STT error. Never surface provider bodies or echoed credentials.
-            if (response.status === 422 && init.body instanceof FormData) {
+            if ([422, 501].includes(response.status) && init.body instanceof FormData) {
                 const message = await readResponseWithLimit(response, 16_384)
                     .then(bytes => JSON.parse(Buffer.from(bytes).toString('utf8'))?.error?.message)
                     .catch(() => undefined);
-                if (typeof message === 'string' && message.startsWith('Transcription stopped at a token limit')) {
+                if (response.status === 501 && typeof message === 'string' && message.startsWith('llama-server did not become ready for ')) {
+                    throw new Error('Transkription: llama-server konnte das Modell nicht starten (HTTP 501). Freien GPU-Speicher prüfen.');
+                }
+                if (response.status === 422 && typeof message === 'string' && message.startsWith('Transcription stopped at a token limit')) {
                     throw new TranscriptionLimitError();
                 }
             } else {

@@ -894,3 +894,19 @@ html.browser-firefox .podcast-header {
     -webkit-backdrop-filter: none;
     background: var(--color-bg-secondary);
 }
+
+.failed-episode-notice {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: 0.75rem var(--spacing-md);
+    border-radius: var(--radius-md);
+    background: var(--color-error-light);
+    color: var(--color-text-primary);
+    font-size: 0.9rem;
+}
+
+.failed-episode-notice svg:first-child { color: var(--color-error); }
+.failed-episode-notice:hover span { text-decoration: underline; }
+#ai-jobs { scroll-margin-top: 6rem; }
