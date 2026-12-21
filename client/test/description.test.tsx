@@ -14,3 +14,12 @@ describe('untrusted feed descriptions', () => {
         expect(html).toContain('Podcast');
     });
 });
+
+it('renders indented feed HTML as prose and identifies chapter links', () => {
+    const feed = '    <p>Intro</p>\n\n    <ul><li><a href="/chapter"><strong>01:23</strong></a> Title</li></ul>';
+    const html = renderToStaticMarkup(<Description>{feed}</Description>);
+    expect(html).toContain('<p>Intro</p>');
+    expect(html).toContain('class="description-time"');
+    expect(html).toContain('href="/chapter"');
+    expect(html).not.toContain('<pre>');
+});

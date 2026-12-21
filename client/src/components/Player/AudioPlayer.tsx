@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { usePlayer } from '../../contexts/PlayerContext';
 import { useI18n } from '../../contexts/I18nContext';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, X, Bookmark, BookmarkCheck, ChevronDown, Info } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Bookmark, BookmarkCheck, ChevronDown, Info } from 'lucide-react';
 import { podcastsApi } from '../../services/api';
 import { liveSync } from '../../services/liveSync';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { parseChaptersJson, EpisodeChapter } from '../../utils/formatting';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import ProgressiveImage from '../Common/ProgressiveImage';
-import Description from '../Common/Description';
+import EpisodeDescriptionModal from '../Library/EpisodeDescriptionModal';
 import './Player.css';
 
 export default function AudioPlayer() {
@@ -31,7 +31,6 @@ export default function AudioPlayer() {
     const [isExpandedPlayerOpen, setIsExpandedPlayerOpen] = useState(false);
     const [isClosingExpanded, setIsClosingExpanded] = useState(false);
     const expRef = useDialogFocus(isExpandedPlayerOpen);
-    const descriptionRef = useDialogFocus(showDescription);
 
     useEffect(() => {
         if (currentEpisode?.id) {
@@ -428,46 +427,17 @@ export default function AudioPlayer() {
             )}
 
             {showDescription && (
-                <div className="player-description-modal-overlay" onClick={() => setShowDescription(false)}>
-                    <div ref={descriptionRef} role="dialog" aria-modal="true" aria-label={currentEpisode.title} className="player-description-modal" onClick={e => e.stopPropagation()}>
-                        <button
-                            className="player-description-close"
-                            onClick={() => setShowDescription(false)}
-                            aria-label={t('common.close')}
-                        >
-                            <X size={24} />
-                        </button>
-
-                        <div className="player-description-header">
-                            <ProgressiveImage
-                                src={episodeImageLarge}
-                                fallbackSrc={sourceImage || '/icon-192.png'}
-                                alt={currentEpisode.title}
-                                className="player-description-image"
-                                srcSet={episodeImageLargeSrcSet}
-                                sizes="100px"
-                                loading="lazy"
-                                decoding="async"
-                                width={100}
-                                height={100}
-                            />
-                            <div className="player-description-meta">
-                                <h3>{currentEpisode.title}</h3>
-                                {currentEpisode.podcast_title && (
-                                    <p className="player-description-podcast">{currentEpisode.podcast_title}</p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="player-description-content">
-                            {currentEpisode.description ? (
-                                <Description>{currentEpisode.description}</Description>
-                            ) : (
-                                <p className="player-description-empty">{t('player.descriptionEmpty')}</p>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                <EpisodeDescriptionModal
+                    episode={{
+                        pub_date: '',
+                        ...currentEpisode,
+                        description: currentEpisode.description ?? '',
+                        duration: duration || currentEpisode.duration || 0,
+                    }}
+                    showEpisodeActions={false}
+                    onClose={() => setShowDescription(false)}
+                    onOpenPodcast={closeExpandedPlayer}
+                />
             )}
         </>
     );

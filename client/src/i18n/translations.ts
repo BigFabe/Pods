@@ -314,6 +314,7 @@ export const translations: Record<Language, TranslationMap> = {
         'showcase.loadingMore': 'Lade weitere Folgen...',
 
         'episodeModal.saveForLater': 'Später hören',
+        'episodeModal.adFree': 'Werbefrei',
         'episodeModal.markCompleted': 'Als gehört markieren',
         'episodeModal.resetProgress': 'Zurücksetzen',
         'episodeModal.debugAi': 'Adblocker',
@@ -645,6 +646,7 @@ export const translations: Record<Language, TranslationMap> = {
         'showcase.loadingMore': 'Loading more episodes...',
 
         'episodeModal.saveForLater': 'Listen later',
+        'episodeModal.adFree': 'Ad-free',
         'episodeModal.markCompleted': 'Mark as listened',
         'episodeModal.resetProgress': 'Reset',
         'episodeModal.debugAi': 'Ad blocker',

@@ -6,6 +6,7 @@ import { useI18n } from '../../contexts/I18nContext';
 import { Episode } from '../../types/episode';
 import { getOptimizedImageSrcSet, getOptimizedImageUrl } from '../../utils/image';
 import { getPlaybackDeviceId } from '../../utils/playbackIdentity';
+import { formatExactDuration } from '../../utils/formatting';
 import { isAdFree } from '../../utils/adBlocker';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import ProgressiveImage from '../Common/ProgressiveImage';
@@ -16,6 +17,7 @@ import './EpisodeDescriptionModal.css';
 interface Props {
     episode: Episode;
     onClose: () => void;
+    onOpenPodcast?: () => void;
     showListenLater?: boolean;
     showEpisodeActions?: boolean;
     isInListenLater?: boolean;
@@ -27,6 +29,7 @@ interface Props {
 export default function EpisodeDescriptionModal({
     episode,
     onClose,
+    onOpenPodcast,
     showListenLater = true,
     showEpisodeActions = true,
     isInListenLater: initialIsInListenLater,
@@ -35,7 +38,7 @@ export default function EpisodeDescriptionModal({
     onEpisodeUpdate
 }: Props) {
     const navigate = useNavigate();
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const imageSource = episode.image_url || episode.podcast_image;
     const episodeImage = getOptimizedImageUrl(imageSource, 320) || '/icon-192.png';
     const episodeImagePlaceholder = getOptimizedImageUrl(imageSource, 48) || '/icon-192.png';
@@ -149,7 +152,7 @@ export default function EpisodeDescriptionModal({
     return (
         <div className="description-modal-overlay" onClick={onClose}>
             <div ref={dialog} role="dialog" aria-modal="true" aria-label={episode.title}
-                className="description-modal glass" onClick={e => e.stopPropagation()}
+                className="description-modal" onClick={e => e.stopPropagation()}
                 onKeyDown={event => {
                     if (showAiDebugModal) return;
                     if (event.key === 'Escape') onClose();
@@ -159,30 +162,32 @@ export default function EpisodeDescriptionModal({
                     onClick={onClose}
                     aria-label={t('common.close')}
                 >
-                    <X size={24} />
+                    <X size={20} />
                 </button>
 
                 <div className="description-header">
                     <ProgressiveImage
                         src={episodeImage}
                         placeholderSrc={episodeImagePlaceholder}
-                        alt={episode.title}
+                        fallbackSrc={imageSource || '/icon-192.png'}
+                        alt=""
                         className="description-image"
                         srcSet={episodeImageSrcSet}
-                        sizes="100px"
+                        sizes="(max-width: 640px) 72px, 112px"
                         loading="lazy"
                         decoding="async"
                         width={100}
                         height={100}
                     />
                     <div className="description-meta">
-                        <h3>{episode.title}</h3>
                         {episode.podcast_title && (
                             <button type="button"
-                                className="description-podcast description-podcast-link"
+                                className="description-podcast"
+                                disabled={!episode.podcast_id}
                                 onClick={() => {
                                     if (episode.podcast_id) {
                                         onClose();
+                                        onOpenPodcast?.();
                                         navigate(`/podcast/${episode.podcast_id}`);
                                     }
                                 }}
@@ -190,67 +195,71 @@ export default function EpisodeDescriptionModal({
                                 {episode.podcast_title}
                             </button>
                         )}
-                        {isAdFree(episode) && (
-                            <div style={{ marginTop: '0.4rem' }}>
-                                <span className="noad-badge">No Ads</span>
-                            </div>
-                        )}
-
-                        {showEpisodeActions ? (
-                            <div className="description-actions">
-                                {showListenLater && !isLoading && (
-                                    <button
-                                        className={`btn btn-secondary listen-later-modal-btn ${isInListenLater ? 'active' : ''}`}
-                                        onClick={handleToggleListenLater}
-                                    >
-                                        {isInListenLater ? (
-                                            <>
-                                                <BookmarkCheck size={18} />
-                                                <span>{t('listenLater.saved')}</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Bookmark size={18} />
-                                                <span>{t('episodeModal.saveForLater')}</span>
-                                            </>
-                                        )}
-                                    </button>
-                                )}
-
-                                {!isCompleted && episodeDuration ? (
-                                    <button
-                                        className="btn btn-secondary mark-completed-modal-btn"
-                                        onClick={handleMarkAsCompleted}
-                                        disabled={isUpdatingProgress}
-                                    >
-                                        <CheckCircle2 size={18} />
-                                        <span>{t('episodeModal.markCompleted')}</span>
-                                    </button>
-                                ) : null}
-
-                                {hasProgress && (
-                                    <button
-                                        className="btn btn-secondary reset-progress-modal-btn"
-                                        onClick={handleResetProgress}
-                                        disabled={isUpdatingProgress}
-                                    >
-                                        <RotateCcw size={18} />
-                                        <span>{t('episodeModal.resetProgress')}</span>
-                                    </button>
-                                )}
-
-                                <button
-                                    className="btn btn-secondary ai-debug-modal-btn"
-                                    onClick={() => setShowAiDebugModal(true)}
-                                    title={t('episodeModal.debugAi')}
-                                >
-                                    <Scissors size={18} />
-                                    <span>{t('episodeModal.debugAi')}</span>
-                                </button>
-                            </div>
-                        ) : null}
+                        <h2>{episode.title}</h2>
+                        <div className="description-facts">
+                            {episode.pub_date && !Number.isNaN(Date.parse(episode.pub_date)) && (
+                                <time>{new Date(episode.pub_date).toLocaleDateString(locale, { dateStyle: 'medium' })}</time>
+                            )}
+                            {episodeDuration > 0 && <span>{formatExactDuration(episodeDuration)}</span>}
+                            {isAdFree(episode) && <span>{t('episodeModal.adFree')}</span>}
+                        </div>
                     </div>
                 </div>
+
+                {showEpisodeActions ? (
+                    <div className="description-actions">
+                        {showListenLater && !isLoading && (
+                            <button
+                                className="btn"
+                                aria-pressed={isInListenLater}
+                                onClick={handleToggleListenLater}
+                            >
+                                {isInListenLater ? (
+                                    <>
+                                        <BookmarkCheck size={18} />
+                                        <span>{t('listenLater.saved')}</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Bookmark size={18} />
+                                        <span>{t('episodeModal.saveForLater')}</span>
+                                    </>
+                                )}
+                            </button>
+                        )}
+
+                        {!isCompleted && episodeDuration ? (
+                            <button
+                                className="btn"
+                                onClick={handleMarkAsCompleted}
+                                disabled={isUpdatingProgress}
+                            >
+                                <CheckCircle2 size={18} />
+                                <span>{t('episodeModal.markCompleted')}</span>
+                            </button>
+                        ) : null}
+
+                        {hasProgress && (
+                            <button
+                                className="btn"
+                                onClick={handleResetProgress}
+                                disabled={isUpdatingProgress}
+                            >
+                                <RotateCcw size={18} />
+                                <span>{t('episodeModal.resetProgress')}</span>
+                            </button>
+                        )}
+
+                        <button
+                            className="btn"
+                            onClick={() => setShowAiDebugModal(true)}
+                            title={t('episodeModal.debugAi')}
+                        >
+                            <Scissors size={18} />
+                            <span>{t('episodeModal.debugAi')}</span>
+                        </button>
+                    </div>
+                ) : null}
 
                 <div className="description-content">
                     {episode.description ? (
